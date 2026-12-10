@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">BionicShell</string>
+    <string name="terminal_hint">BionicShell terminal</string>
+    <string name="logs">Logs</string>
+    <string name="copy">Copy</string>
+    <string name="copy_all">Copy all</string>
+    <string name="paste">Paste</string>
+    <string name="share">Share</string>
+    <string name="save">Save</string>
+    <string name="server">Server</string>
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="model">Model</string>
+    <string name="api_key">API key</string>
+    <string name="close">Close</string>
+</resources>
