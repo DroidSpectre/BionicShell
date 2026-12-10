@@ -2,11 +2,12 @@
 
 **A terminal + PTY shell environment for Android — without proot.**
 
-BionicShell runs a real terminal session on-device: PTY-backed shells,
-a signed `.bpkg` package pool installed by `bpm`, glibc/musl runtime tiers,
-and optional on-device LLM inference (llama.cpp payload). This base release
-(`v0.12.3`) is the pre-Debian line: no Debian bookworm view, no Vane
-integration — those arrived in `v0.13.0`+ and are deliberately excluded here.
+**For phone owners who want a real terminal on the phone itself:**
+BionicShell runs native terminal sessions (no proot), installs a small
+signed package set (`bash`, `curl`, `jq`, …) with its `bpm` manager, and
+can run small LLMs fully on-device. This release is the pre-Debian base
+line — simpler and smaller; Debian/Vane features from later versions are
+intentionally not included here (see Status note).
 
 ![Version](https://img.shields.io/badge/version-0.12.3-blue) ![License](https://img.shields.io/badge/license-Apache--2.0-green)
 
@@ -27,7 +28,7 @@ Package: `com.bionic.shell` · Version: `0.12.3` (`versionCode=57`, base `v0.12.
 - Version: **0.12.3** (`versionCode=57`) — licensing/README rebuild of the verified `v0.12.2` base (APK `4bd36498…`); no feature change.
 - Download: GitHub Release `v0.12.3` — `BionicShell-v0.12.3.apk` (SHA-256 `8c939956c3f80c5693286af08b4ef27e62d757fba8e5a7167f6074e7d1a5abbb`) and `BionicShell-v0.12.3-source.zip`.
 - Builds are Gradle-free ECJ/D8 (`scripts/build.py`); unit tests run on a portable JRE. APKs are debug-signed for manual install.
-- Developed on Samsung devices (Android 16, arm64-v8a); minSdk 26.
+- Works on arm64 Android 8+ devices; tested on current Samsung phones.
 
 > **Scope notice:** Debian package access (`bpm debian`, bookworm view) and
 > Vane integration landed in `v0.13.0`+ (APK 77 MB). This repository's `main`
@@ -55,7 +56,7 @@ Package: `com.bionic.shell` · Version: `0.12.3` (`versionCode=57`, base `v0.12.
 
 First launch unpacks the bootstrap pool into the app prefix; `bpm` then manages packages offline from the bundled index.
 
-## Build
+## For developers: building from source
 
 Gradle-free (ECJ → D8 → apksigner). From a checkout:
 
