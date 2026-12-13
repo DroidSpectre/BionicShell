@@ -27,7 +27,7 @@ def _run(cmd, cwd=None):
     return result
 
 
-def _stage_script(root, name, version, script_name, depends=()):
+def _stage_script(root, name, version, script_name, depends=(), abi="bionic"):
     """Stage a tiny script-only payload (no ELF) for fixture packages."""
     stage = root / name
     (stage / "bin").mkdir(parents=True, exist_ok=True)
@@ -37,8 +37,8 @@ def _stage_script(root, name, version, script_name, depends=()):
     tool.chmod(0o755)
     (stage / "share" / "licenses" / name / "LICENSE").write_text("MIT License\n")
     args = [sys.executable, str(BPKG), "build", "--root", str(stage),
-            "--out", str(root / "pool-out" / name / ("%s-%s-arm64-v8a-bionic.bpkg" % (name, version))),
-            "--name", name, "--version", version, "--abi", "bionic",
+            "--out", str(root / "pool-out" / name / ("%s-%s-arm64-v8a-%s.bpkg" % (name, version, abi))),
+            "--name", name, "--version", version, "--abi", abi,
             "--license", "MIT", "--license-file",
             "share/licenses/%s/LICENSE" % name, "--no-check-elf"]
     for dep in depends:
@@ -63,7 +63,8 @@ def build_fixture_repo(base):
     _stage_script(stage_root, "curl", "8.23.0-r1", "curl",
                   depends=("openssl", "zlib", "ca-certificates"))
     _stage_script(stage_root, "bash", "5.3-r1", "bash", depends=())
-    for name in ("ca-certificates", "zlib", "openssl", "curl", "bash"):
+    _stage_script(stage_root, "glibc-fixture", "1.0-r1", "glibc-fixture", abi="glibc")
+    for name in ("ca-certificates", "zlib", "openssl", "curl", "bash", "glibc-fixture"):
         src = base / "stage" / "pool-out" / name
         # _stage_script wrote under stage_root/pool-out; move into repo pool layout
         built = list((stage_root / "pool-out" / name).glob("*.bpkg"))
@@ -78,6 +79,9 @@ def build_fixture_repo(base):
     pub = keys / "bionicshell-test-public.pem"
     _run([sys.executable, str(BPKG), "index", "--repo", str(repo),
           "--channel", "stable", "--arch", "arm64-v8a", "--abi", "bionic",
+          "--sign-key", str(priv), "--no-check-elf"])
+    _run([sys.executable, str(BPKG), "index", "--repo", str(repo),
+          "--channel", "stable", "--arch", "arm64-v8a", "--abi", "glibc",
           "--sign-key", str(priv), "--no-check-elf"])
     return repo, pub
 
@@ -118,7 +122,7 @@ class BpmTest(unittest.TestCase):
                 " ".join(args), result.returncode, result.stdout, result.stderr))
         return result
 
-    def configure(self, repo_url):
+    def configure(self, repo_url, abi="bionic"):
         self.run_bpm("version")
         config = {
             "format": 1,
@@ -128,7 +132,7 @@ class BpmTest(unittest.TestCase):
                 "url": repo_url,
                 "channel": "stable",
                 "arch": "arm64-v8a",
-                "abi": "bionic",
+                "abi": abi,
             }],
             "trust_keys": [str(self.pubkey)],
         }
@@ -248,6 +252,32 @@ class BpmTest(unittest.TestCase):
         self.run_bpm("repo", "remove", "local")
         repos = json.loads(self.run_bpm("repo", "list").stdout.splitlines()[-1])
         self.assertEqual(repos["name"], "bionicshell")
+
+    def test_glibc_package_rejected_on_bionic_repo(self):
+        # The index for the bionic lane must not contain the glibc package;
+        # even if fetched by name, install must refuse the ABI mismatch.
+        self.configure("file://" + str(self.source_repo), abi="bionic")
+        self.run_bpm("update")
+        search = self.run_bpm("search", "glibc-fixture", check=False)
+        self.assertNotIn("glibc-fixture", search.stdout)
+        result = self.run_bpm("install", "glibc-fixture", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not found", result.stderr)
+
+    def test_glibc_package_installs_on_glibc_repo(self):
+        self.configure("file://" + str(self.source_repo), abi="glibc")
+        self.run_bpm("update")
+        self.run_bpm("install", "glibc-fixture")
+        self.assertTrue((self.prefix / "bin" / "glibc-fixture").is_file())
+        self.assertEqual(self.run_bpm("list").stdout.split(), ["glibc-fixture"])
+        self.run_bpm("verify")
+
+    def test_bionic_package_rejected_on_glibc_repo(self):
+        self.configure("file://" + str(self.source_repo), abi="glibc")
+        self.run_bpm("update")
+        result = self.run_bpm("install", "bash", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not found", result.stderr)
 
     def test_interrupted_install_recovery(self):
         self.run_bpm("version")

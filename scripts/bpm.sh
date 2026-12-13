@@ -390,7 +390,9 @@ bip_install_one() {
   [ "$m_name" = "$name" ] || bip_die "manifest name mismatch: $m_name != $name"
   [ "$m_version" = "$version" ] || bip_die "manifest version mismatch: $m_version != $version"
   [ "$m_arch" = "arm64-v8a" ] || bip_die "manifest arch mismatch: $m_arch"
-  [ "$m_abi" = "bionic" ] || bip_die "manifest abi mismatch: $m_abi"
+  local want_abi
+  want_abi=$(bip_repo_abi "$repo_name")
+  [ "$m_abi" = "$want_abi" ] || bip_die "manifest abi mismatch: package=$m_abi repo=$want_abi ($name)"
   [ "$(awk -v a="$m_align" 'BEGIN { print (a >= 16384) ? 1 : 0 }')" = "1" ] \
     || bip_die "manifest p_align too small: $m_align"
   [ -n "$m_license" ] || bip_die "manifest license missing: $name"
