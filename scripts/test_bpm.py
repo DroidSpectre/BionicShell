@@ -5,17 +5,93 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 BPM = ROOT / "bpm.sh"
-SOURCE_REPO = Path("/tmp/opencode/bionic-repo")
-PUBKEY = Path("/tmp/opencode/bionic-repo-keys/bionicshell-2026-public.pem")
+BPKG = ROOT / "bpkg.py"
+
+# Hermetic fixture: generated once per test-run in a temp dir (no /tmp/opencode dependency).
+_FIXTURE = None
+
+
+def _run(cmd, cwd=None):
+    result = subprocess.run(cmd, cwd=str(cwd) if cwd else None,
+                            text=True, capture_output=True)
+    if result.returncode != 0:
+        raise AssertionError("fixture command failed (%d): %s\n%s\n%s" % (
+            result.returncode, " ".join(map(str, cmd)), result.stdout, result.stderr))
+    return result
+
+
+def _stage_script(root, name, version, script_name, depends=()):
+    """Stage a tiny script-only payload (no ELF) for fixture packages."""
+    stage = root / name
+    (stage / "bin").mkdir(parents=True, exist_ok=True)
+    (stage / "share" / "licenses" / name).mkdir(parents=True, exist_ok=True)
+    tool = stage / "bin" / script_name
+    tool.write_text("#!/system/bin/sh\necho fixture-%s\n" % name)
+    tool.chmod(0o755)
+    (stage / "share" / "licenses" / name / "LICENSE").write_text("MIT License\n")
+    args = [sys.executable, str(BPKG), "build", "--root", str(stage),
+            "--out", str(root / "pool-out" / name / ("%s-%s-arm64-v8a-bionic.bpkg" % (name, version))),
+            "--name", name, "--version", version, "--abi", "bionic",
+            "--license", "MIT", "--license-file",
+            "share/licenses/%s/LICENSE" % name, "--no-check-elf"]
+    for dep in depends:
+        args += ["--depends", dep]
+    args += ["--provides", name]
+    _run(args)
+
+
+def build_fixture_repo(base):
+    """Build a signed repo with bash/curl dependency chain mirroring test assertions.
+
+    Returns (repo_dir, pubkey_path). Layout: <repo>/pool/<name>/*.bpkg +
+    <repo>/stable/arm64-v8a/bionic/index.json{,.sig}.
+    """
+    repo = base / "repo"
+    pool = repo / "pool"
+    stage_root = base / "stage"
+    stage_root.mkdir(parents=True, exist_ok=True)
+    _stage_script(stage_root, "ca-certificates", "2026-11-05-r1", "ca-certificates")
+    _stage_script(stage_root, "zlib", "1.3.1-r1", "zlib-flavor")
+    _stage_script(stage_root, "openssl", "3.5.9-r1", "openssl", depends=())
+    _stage_script(stage_root, "curl", "8.23.0-r1", "curl",
+                  depends=("openssl", "zlib", "ca-certificates"))
+    _stage_script(stage_root, "bash", "5.3-r1", "bash", depends=())
+    for name in ("ca-certificates", "zlib", "openssl", "curl", "bash"):
+        src = base / "stage" / "pool-out" / name
+        # _stage_script wrote under stage_root/pool-out; move into repo pool layout
+        built = list((stage_root / "pool-out" / name).glob("*.bpkg"))
+        assert len(built) == 1, built
+        dest_dir = pool / name
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(built[0], dest_dir / built[0].name)
+    keys = base / "keys"
+    _run([sys.executable, str(BPKG), "keygen", "--out-dir", str(keys),
+          "--name", "bionicshell-test", "--force"])
+    priv = keys / "bionicshell-test-private.pem"
+    pub = keys / "bionicshell-test-public.pem"
+    _run([sys.executable, str(BPKG), "index", "--repo", str(repo),
+          "--channel", "stable", "--arch", "arm64-v8a", "--abi", "bionic",
+          "--sign-key", str(priv), "--no-check-elf"])
+    return repo, pub
 
 
 class BpmTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        global _FIXTURE
+        if _FIXTURE is None:
+            tmp = tempfile.mkdtemp(prefix="bpm-fixture-")
+            repo, pub = build_fixture_repo(Path(tmp))
+            _FIXTURE = (Path(tmp), repo, pub)
+        cls.fixture_base, cls.source_repo, cls.pubkey = _FIXTURE
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="bpm-test-")
         self.home = Path(self.temporary.name)
@@ -54,7 +130,7 @@ class BpmTest(unittest.TestCase):
                 "arch": "arm64-v8a",
                 "abi": "bionic",
             }],
-            "trust_keys": [str(PUBKEY)],
+            "trust_keys": [str(self.pubkey)],
         }
         (self.bpm_home / "config.json").write_text(json.dumps(config) + "\n")
         self.env.setdefault("BIONICSHELL_NATIVE", "")
@@ -66,7 +142,7 @@ class BpmTest(unittest.TestCase):
         self.assertIn("usage: bpm", result.stdout)
 
     def test_doctor_reports_environment(self):
-        self.configure("file://" + str(SOURCE_REPO))
+        self.configure("file://" + str(self.source_repo))
         result = self.run_bpm("doctor")
         output = result.stdout + result.stderr
         for expected in (
@@ -83,7 +159,7 @@ class BpmTest(unittest.TestCase):
         self.assertNotIn("Permission denied", output)
 
     def test_app_data_tool_without_launcher_fails_clearly(self):
-        self.configure("file://" + str(SOURCE_REPO))
+        self.configure("file://" + str(self.source_repo))
         tool = self.prefix / "bin" / "jq"
         tool.parent.mkdir(parents=True, exist_ok=True)
         tool.write_text("#!/bin/sh\nexit 0\n")
@@ -101,7 +177,7 @@ class BpmTest(unittest.TestCase):
         self.assertIn("no cached repository index", result.stderr)
 
     def test_update_search_info_and_dependency_install(self):
-        self.configure("file://" + str(SOURCE_REPO))
+        self.configure("file://" + str(self.source_repo))
         self.run_bpm("update")
         search = self.run_bpm("search", "bash")
         self.assertEqual(search.stdout.split(), ["bash"])
@@ -125,7 +201,7 @@ class BpmTest(unittest.TestCase):
                          ["ca-certificates", "openssl", "zlib"])
 
     def test_corrupt_cached_package_rejected(self):
-        self.configure("file://" + str(SOURCE_REPO))
+        self.configure("file://" + str(self.source_repo))
         self.run_bpm("update")
         (self.bpm_home / "cache" / "bash-5.3-r1.bpkg").write_bytes(b"corrupt")
         result = self.run_bpm("install", "bash", check=False)
@@ -138,8 +214,8 @@ class BpmTest(unittest.TestCase):
         index = repo / "stable" / "arm64-v8a" / "bionic" / "index.json"
         sig = repo / "stable" / "arm64-v8a" / "bionic" / "index.json.sig"
         index.parent.mkdir(parents=True)
-        shutil.copyfile(SOURCE_REPO / "stable" / "arm64-v8a" / "bionic" / "index.json", index)
-        shutil.copyfile(SOURCE_REPO / "stable" / "arm64-v8a" / "bionic" / "index.json.sig", sig)
+        shutil.copyfile(self.source_repo / "stable" / "arm64-v8a" / "bionic" / "index.json", index)
+        shutil.copyfile(self.source_repo / "stable" / "arm64-v8a" / "bionic" / "index.json.sig", sig)
         data = json.loads(index.read_text())
         data["generated"] = "1970-01-01T00:00:00Z"
         index.write_text(json.dumps(data))
@@ -160,7 +236,7 @@ class BpmTest(unittest.TestCase):
         wrapper.write_text("#!/bin/sh\ntouch '%s'\nexec '%s' \"$@\"\n" % (
             marker, real_jq))
         wrapper.chmod(0o755)
-        self.configure("file://" + str(SOURCE_REPO))
+        self.configure("file://" + str(self.source_repo))
         self.run_bpm("update")
         self.assertTrue(marker.exists())
 
