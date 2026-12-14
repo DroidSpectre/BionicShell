@@ -119,6 +119,14 @@ public final class RegressionSelfTest {
                 fail(counters, report, "runtime-nocopy",
                         "runtime files were rewritten between runs");
             }
+            File bootBash = new File(RuntimeBootstrap.bin(context), "bash");
+            File bootBpm = new File(RuntimeBootstrap.bin(context), "bpm");
+            if (bootBash.isFile() && bootBpm.isFile()) {
+                pass(report, "bootstrap", "bash+bpm present after ensure");
+            } else {
+                fail(counters, report, "bootstrap",
+                        "bash present=" + bootBash.isFile() + " bpm present=" + bootBpm.isFile());
+            }
 
             serverCheck(context, report, counters);
             shellCheck(context, report, counters);

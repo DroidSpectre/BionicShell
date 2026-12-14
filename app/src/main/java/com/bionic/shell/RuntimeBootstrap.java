@@ -5,16 +5,19 @@ import android.content.res.AssetManager;
 import android.system.ErrnoException;
 import android.system.Os;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
+import java.util.concurrent.TimeUnit;
 
 public final class RuntimeBootstrap {
-    private static final int RUNTIME_VERSION = 13;
+    private static final int RUNTIME_VERSION = 14;
     private static final String VERSION_FILE = ".runtime-version";
 
     private RuntimeBootstrap() {
@@ -59,6 +62,69 @@ public final class RuntimeBootstrap {
             writeText(version, String.valueOf(RUNTIME_VERSION));
         }
         writeWrappers(context);
+        ensureBootstrapped(context);
+    }
+
+    private static void ensureBootstrapped(Context context) throws IOException {
+        File bash = new File(bin(context), "bash");
+        if (bash.isFile()) {
+            return;
+        }
+        AppLog.appendLine(AppLog.SYSTEM, "bootstrap: first-run package install starting");
+        try {
+            ProcessBuilder builder = new ProcessBuilder(
+                    "/system/bin/sh", new File(bin(context), "bootstrap").getAbsolutePath());
+            builder.environment().putAll(RuntimePaths.environmentMap(context));
+            builder.environment().put("BIONICSHELL_NATIVE",
+                    context.getApplicationInfo().nativeLibraryDir);
+            builder.redirectErrorStream(true);
+            Process process = builder.start();
+            final StringBuilder output = new StringBuilder();
+            final Process running = process;
+            Thread reader = new Thread(new Runnable() {
+                public void run() {
+                    BufferedReader input = null;
+                    try {
+                        input = new BufferedReader(
+                                new InputStreamReader(running.getInputStream(), "UTF-8"));
+                        String line;
+                        while ((line = input.readLine()) != null) {
+                            output.append(line).append('\n');
+                        }
+                    } catch (IOException ignored) {
+                    } finally {
+                        if (input != null) {
+                            try {
+                                input.close();
+                            } catch (IOException ignored) {
+                            }
+                        }
+                    }
+                }
+            }, "bionicshell-bootstrap");
+            reader.start();
+            if (!process.waitFor(120, TimeUnit.SECONDS)) {
+                process.destroy();
+                throw new IOException("bootstrap timed out after 120s");
+            }
+            try {
+                reader.join(2000L);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            AppLog.appendLine(AppLog.SYSTEM, "bootstrap output:\n" + output.toString());
+            if (process.exitValue() != 0 || !bash.isFile()) {
+                throw new IOException("bootstrap failed (exit " + process.exitValue()
+                        + "): " + output.toString().trim());
+            }
+            AppLog.appendLine(AppLog.SYSTEM, "bootstrap: first-run package install complete");
+        } catch (IOException exception) {
+            AppLog.appendLine(AppLog.SYSTEM, "bootstrap: failed: " + exception.getMessage());
+            throw exception;
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IOException("bootstrap interrupted");
+        }
     }
 
     private static String symlinkTarget(File file) {
