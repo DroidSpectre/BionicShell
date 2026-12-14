@@ -7,6 +7,7 @@ build model. Unit tests run on a portable Temurin JRE with JUnit 4.
 
 import argparse
 import glob
+import hashlib
 import os
 import re
 import shutil
@@ -270,7 +271,7 @@ def build_apk():
 
 def source_files():
     excluded_parts = {".git", "build", "dist", "releases", "__pycache__", ".gradle", ".cxx",
-                      "jniLibs"}
+                      "jniLibs", "proto_dev"}
     for path in sorted(ROOT.rglob("*")):
         rel = path.relative_to(ROOT)
         if not path.is_file() or any(part in excluded_parts for part in rel.parts):
@@ -306,6 +307,12 @@ def archive_release(apk):
     downloads.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(apk_copy, downloads / apk_copy.name)
     shutil.copyfile(source_zip, downloads / source_zip.name)
+    checksums = out / "SHA256SUMS"
+    with open(checksums, "w", encoding="utf-8") as handle:
+        for path in (apk_copy, source_zip):
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            handle.write("%s  %s\n" % (digest, path.name))
+    shutil.copyfile(checksums, downloads / "SHA256SUMS")
     log("archive: %s" % out)
     log("export:  %s" % downloads)
     return out
