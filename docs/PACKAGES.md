@@ -32,12 +32,13 @@ sourcing, public-mirror limits, and the bionic/glibc/musl lane split.
 
 Notes:
 
-- Delivery model (see `docs/PACKAGE-REPO-CATALOG.md` §9): lean bundle
-  in the APK (first-run essentials only, so first launch works offline
-  to a prompt); everything else — catalog, runtimes, agents — downloads
-  on demand over HTTPS via `bpm repo add` / `bpm update` / `bpm install`.
-  BionicShell is network-first (packages, `git`, websearch, all data
-  access); offline is a degraded mode, not the product.
+- Delivery model (see `docs/PACKAGE-REPO-CATALOG.md` §9): Tier 0
+  (bootstrap minimum) + Tier 1 (working Unix day one) bundled in the
+  APK so first launch is a complete offline Unix; Tier 2 (extra
+  catalog, runtimes, agents) downloads on demand over HTTPS via
+  `bpm repo add` / `bpm update` / `bpm install`. BionicShell is
+  network-first beyond first run (packages, `git`, websearch, all
+  data access); offline Tier 2 installs wait for connectivity.
 - `git` builds single-threaded (`NO_PTHREADS`, bionic lacks
   `pthread_setcancelstate`), `NO_RUST` (optional Rust core skipped),
   `CSPRNG_METHOD=openssl` (bionic `getrandom` is API 28+).

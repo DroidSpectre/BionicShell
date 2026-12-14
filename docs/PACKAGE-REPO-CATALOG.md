@@ -83,6 +83,16 @@ the same way, at our own pace.
 - `scripts/bpm.sh` installs only from a repo whose configured `abi`
   equals the manifest `abi` (`bip_repo_abi` pin, manifest check at
   install). Default lane is `bionic`.
+- Trust root rotated 2026-12-14: new ECDSA P-256 keypair generated
+  with `bpkg.py keygen`; public fingerprint (SHA-256 of PEM file)
+  `a22aa53fa0609c7962abbd5ab7c478628cc7b67fdfe6f4a2ad8285c7e3bdd447`,
+  shipped at `app/src/main/assets/repo/bionicshell-2026.pub.pem`.
+  Private key lives at `~/.config/bionicshell/` (0600, outside the
+  repo, never committed or shipped). Previous key
+  (`dff23c65…`, private half lost — only the public half survived)
+  is retired. Until the prefix generator re-signs the bundled index
+  (plan Task 2), the old seed index intentionally fails verification
+  under the new pubkey.
 - The APK bundles a bionic seed (`app/src/main/assets/bootstrap/`,
   11 packages) plus glibc/musl runtime libraries
   (`app/src/main/assets/runtime/{glibc,musl}/`) and multi-libc launchers
@@ -323,27 +333,36 @@ That is a defensible position in an unstandardized field: we control
 what runs, we can prove what it is, and the lanes exist exactly where
 compatibility demands them.
 
-## 9. Delivery model — lean bundle, everything else downloads
+## 9. Delivery model — Tier 0+1 bundled, Tier 2 downloads
 
 Clarification (2026-12-14): "offline" describes only the first-run
 bootstrap, never the product. BionicShell is a **network-first**
-terminal (KISS: streamlined, efficient, simple, powerful):
+terminal (KISS: streamlined, efficient, simple, powerful) with a
+Termux-scale bundled first run:
 
-- **Bundled in the APK:** only the minimum first-run prefix —
-  `bash` + `bpm` + `curl`/`openssl`/`jq`/`ca-certificates` + coreutils-class
-  essentials — enough to reach a prompt and fetch everything else,
-  with or without connectivity. This is a burden to minimize, not a
-  catalog to maximize. No all-in-one 100 GB APK.
-- **Downloaded on demand over HTTPS:** every non-essential package,
-  runtime, and agent, via `bpm repo add` → `bpm update` →
+- **Tier 0 — bootstrap minimum (bundled):** `bash` + `bpm` +
+  `curl`/`openssl`/`jq`/`ca-certificates` + coreutils-class essentials.
+  Enough to reach a prompt and fetch everything else.
+- **Tier 1 — working Unix day one (bundled):** Tier 0 plus `git`,
+  `openssh`, `tmux`, `nano`, `less`, `ncurses`, `libevent`,
+  `libarchive`, `gzip`/`xz`/`bzip2`, `findutils`, `diffutils`, `patch`,
+  `unzip`, `ed`, `dash`, `lsof` subset, `zstd`, `openssl-dev`,
+  dependency-closed (~28 packages). First launch is a complete
+  offline Unix with zero manual steps — the Termux first-run promise.
+  Bundled zip ~25–30 MB; APK ~50 MB class (single-arch, arm64 only).
+- **Tier 2 — everything else (downloaded):** extra catalog packages,
+  `nodejs`/`python3` runtimes, agents, large tools — never bundled.
+  Pulled on demand over HTTPS via `bpm repo add` → `bpm update` →
   `bpm install`. `git`, websearch, package management, and all data
-  access assume the network (`INTERNET` permission already declared).
-- Offline degrades gracefully (prompt + `bpm` still usable; installs
-  wait for connectivity) but is never the intended steady state.
+  access assume the network (`INTERNET` already declared).
+- No all-in-one 100 GB APK. Offline degrades gracefully (full Tier 1
+  prompt + `bpm` still usable; Tier 2 installs wait for connectivity)
+  but is never the intended steady state beyond first run.
 
-Termux works the same way: a ~31 MB bootstrap zip in the APK, then
-`pkg install` pulls from the network forever after. AOSP and proot
-distros invert it (huge first download) — heavier, not leaner.
+Termux works the same way: a ~31 MB bootstrap zip in the APK carrying
+its working day-one set, then `pkg install` pulls from the network
+forever after. AOSP and proot distros invert it (huge first download)
+— heavier, not leaner.
 
 ## 10. First-run landscape — every Android Linux methodology
 

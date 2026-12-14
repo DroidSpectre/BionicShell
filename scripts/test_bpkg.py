@@ -171,6 +171,30 @@ class BpkgTest(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn("static executable", error)
 
+    def test_no_private_key_in_repo_tree(self):
+        # Signing private keys must never enter the repo tree (assets,
+        # scripts, docs). Scan for real PEM private-key headers only;
+        # the words themselves in tests/docs discussing the policy are
+        # fine, actual key material is not.
+        import re
+        repo = Path(__file__).resolve().parents[1]
+        header = re.compile(rb"BEGIN [A-Z ]*PRIVATE KEY")
+        offenders = []
+        for path in repo.rglob("*"):
+            if not path.is_file() or ".git" in path.parts:
+                continue
+            if path.resolve() == Path(__file__).resolve():
+                continue
+            if path.suffix.lower() not in (".pem", ".key", ".sh", ".py", ".md", ".java", ".json"):
+                continue
+            try:
+                data = path.read_bytes()
+            except OSError:
+                continue
+            if header.search(data):
+                offenders.append(str(path.relative_to(repo)))
+        self.assertEqual([], offenders)
+
     def fake_elf(self, align, with_interp):
         data = bytearray(64 + 56)
         data[0:4] = b"\x7fELF"
