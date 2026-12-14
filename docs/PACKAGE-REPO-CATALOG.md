@@ -221,7 +221,7 @@ downloaded) `readelf` interpreter checks. `arm64`/`aarch64` only.
 | **Claude Code** (Anthropic) | Proprietary binary, open installer | `claude-linux-arm64.tar.gz` **and** `claude-linux-arm64-musl.tar.gz`; signed apt/dnf/apk repos | glibc or musl | Docs require Ubuntu 20.04+/Debian 10+/Alpine 3.19+; wrong-libc binary fails with missing `ld-linux`. Reputable reference for dual-lane publishing. |
 | **Codex CLI** (OpenAI) | Apache-2.0, Rust | **`codex-aarch64-unknown-linux-musl.tar.gz` only** (statically linked musl; PyPI wheels `manylinux` glibc + `musllinux` variants) | musl | Strongest proof musl lane is required: no glibc GitHub binary. Needs `bubblewrap` sandbox binary (`bwrap-aarch64-unknown-linux-musl`) alongside. |
 | **Pi** (earendil-works) | MIT, TypeScript/Node+Bun bundle | `pi-linux-arm64.tar.gz` only (124 MB Bun executable, ELF interp `/lib/ld-linux-aarch64.so.1` — verified by header read; native `.node` addons glibc-linked against system libs). npm path requires Node ≥22.19 | glibc (bundled binary) / bionic-via-Node (npm) | No musl asset published. Official Termux guide installs via `pkg install nodejs git` + npm under Termux bionic — i.e. the *JS* agent runs on the backbone, only the bundled binary needs glibc. Model for backbone-first integration. |
-| **Grok Build** (xAI) | Proprietary, closed binary | `linux-aarch64` single platform string in both installers (`x.ai/cli/install.sh`, unified `agent-host-<version>-linux-aarch64`); no musl/glibc suffix in artifact names | **Unverified — treat as glibc until proven** | Installer selects OS+arch only (`linux-aarch64`), never libc. Cannot be repacked blindly. Gate: download release, `readelf -l` interpreter + `ldd`, plus `grok --version` smoke under the patched loader before any lane assignment. Until then: **do not catalog.** |
+| **Grok Build** (xAI) | Apache-2.0 Rust source (`github.com/xai-org/grok-build`); release binary closed, shipped only via `x.ai/cli/install.sh` (no GitHub Releases) | `linux-aarch64` single platform string in both installers; no musl/glibc suffix in artifact names (stable `1.0.112`, 182 MB) | **Deferred — further research required; do not catalog** | No lane differentiation established: nothing yet proves Grok needs a task lane at all. One interrupted header check during analysis reported "statically linked, no INTERP" (Rust `musl` static builds are common), but the probe was deleted before confirmation and is **not** recorded as verified fact. Correct status: unverified. Future gate if revisited: fresh download + `readelf -l`/`-d` + `ldd` + loader smoke — only with explicit permission. Until then Grok Build is out of the catalog plan entirely. |
 | **DeepSeek Harness** (`dsh`) | MIT, Node/pnpm, Cordis plugin harness | No standalone Linux binary releases (GitHub 404 on latest-release API = no releases); run via `npx @deepseek-ai/dsh` or source build (Node ^22.19/24). Desktop: macOS/Windows only | **bionic backbone** (Node runtime) | Not a lane candidate at all: it is a JS harness. Integration = Node.js bionic package + `dsh` npm payload, same shape as Pi-on-Termux. Developer-preview stability warning applies. |
 | **Hermes Agent** (Nous Research) | MIT (repo present), Python | No Linux binary assets (latest release v1.0.4 ships no arm64 binaries); install = source script `~/.hermes/hermes-agent/` + `~/.local/bin/hermes` wrapper; gateway + TUI | **bionic backbone** (Python runtime) | Python-source agent: needs a bionic Python package, then runs as scripts. No ELF lane involved. Always-on gateway design conflicts with Android lifecycle — evaluate as CLI-only first. |
 | **Dots** (OpenAI) | **Closed service, not open source** | No downloadable binary at all: cloud agents ("your dot") with their own cloud computer, ChatGPT Pro/Business/Enterprise plans | **None — out of scope** | Verified closed (openai.com/index/introducing-dots, learn.chatgpt.com/docs/dots). Cannot be cataloged, repacked, or self-hosted. Listed here so the name is never confused with an installable agent. |
@@ -237,16 +237,18 @@ Patterns the survey establishes:
    assets). We will always need both task lanes available.
 2. **Musl-only exists in production** (Codex CLI). A glibc-only
    catalog would exclude it; a musl-only catalog would exclude Pi's
-   bundled binary and Grok (pending verification).
+   bundled binary. (Grok Build is deferred pending research and is
+   not counted either way.)
 3. **Many agents need no lane at all.** Node/Python harnesses (Pi via
    npm, DeepSeek Harness, Hermes) run on the bionic backbone once the
    runtime exists. Static Go binaries (Crush class) may need no libc
    lane either. The backbone absorbs these; lanes are only for
    dynamically-linked opaque binaries.
-4. **Closed artifacts stay out until verified** (Grok Build, Dots).
-   "Published by a reputable source" is necessary but not sufficient:
-   readable release provenance + `readelf` proof + loader smoke are
-   the gate. Dots fails at the first step (no artifact exists).
+4. **Closed artifacts stay out until verified** (Dots fails at step
+   one: no artifact exists; Grok Build is deferred for lack of a
+   verified lane need). "Published by a reputable source" is
+   necessary but not sufficient: readable release provenance +
+   `readelf` proof + loader smoke are the gate.
 
 ### 6.4 The maintenance rule that follows
 
@@ -255,12 +257,15 @@ Patterns the survey establishes:
   script agents (Pi-npm, DeepSeek Harness, Hermes, Aider class) ride
   on top. This is the first-run prefix and the integration path for
   everything that can run as interpreted code.
-- **glibc / musl task lanes:** opaque-binary lane only. Entries are
-  upstream-built binaries repacked as `.bpkg`s (payload + manifest,
-  runtime libs bundled or resolved in-lane), never a duplicate Unix
-  userland. A package enters a glibc/musl lane only when a verified
+- **glibc / musl task lanes (project-specific, for now):** opaque-
+  binary lanes only, scoped per project as needed — never a general
+  Unix catalog. Entries are upstream-built binaries repacked as
+  `.bpkg`s (payload + manifest, runtime libs bundled or resolved
+  in-lane). A package enters a glibc/musl lane only when a verified
   agent artifact requires that ABI (OpenCode/Kilo/Claude: either;
-  Codex: musl; Pi-bundled: glibc; Grok: pending proof).
+  Codex: musl; Pi-bundled: glibc). Grok Build has no verified lane
+  need and is deferred out of scope until further research proves
+  otherwise.
 - **One recipe, one lane.** `PKG_ABI` mismatch fails the build. Cross-
   lane dependencies are forbidden: a glibc package may depend only on
   glibc packages, because the loader and library path differ.
@@ -274,7 +279,17 @@ Patterns the survey establishes:
 
 So yes: we maintain three catalogs in the index sense. No: we do not
 maintain three copies of the Unix system. One bionic backbone, two
-task-specific lanes for binaries we could not otherwise run.
+project-specific task lanes for binaries we could not otherwise run.
+
+**Refocus (2026-12-14).** Agent research is paused. The main
+BionicShell development plan is the bionic backbone revision only:
+full Unix first-run prefix (Termux-methodology shape, cleanroom
+implementation), new signing key, atomic staging extraction, and a
+truthful pre-seeded `bpm` database — see
+`docs/superpowers/plans/2026-12-14-bionicshell-prebuilt-prefix.md`.
+glibc/musl agent lanes reopen only per-project, with verified
+artifacts, after the backbone is device-green. No agent binary —
+Grok Build included — is on the critical path.
 
 ## 7. On-device builds ("wheels in our shell")
 
