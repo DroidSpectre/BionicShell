@@ -1,0 +1,68 @@
+# BionicShell Packages
+
+Signed `.bpkg` catalog for the native terminal. Packages are built from
+`packages/<name>/recipe.sh` (pinned upstream source + SHA-256), published
+as a static repo (`scripts/publish_repo.py`), and installed with `bpm`
+(`scripts/bpm.sh`). Trust root is the ECDSA P-256 signed `index.json`.
+
+## Catalog (v0.12.4 candidate)
+
+| Package | Version | ABI | Depends | License | Device smoke |
+|---|---|---|---|---|---|
+| bash | 5.3-r1 | bionic | — | GPL-3.0-or-later | `bash --version` |
+| ca-certificates | 2026-11-05-r1 | bionic | — | MPL-2.0 | `ls $PREFIX/etc/ssl/certs` |
+| zlib | 1.3.1-r1 | bionic | — | Zlib | (library) |
+| openssl | 3.5.9-r1 | bionic | ca-certificates | Apache-2.0 | `openssl version` |
+| openssl-dev | 3.5.9-r1 | bionic | openssl | Apache-2.0 | (headers; build-time) |
+| curl | 8.23.0-r1 | bionic | openssl, zlib, ca-certificates | curl | `curl --version` |
+| jq | 1.8.2-r1 | bionic | — | MIT | `echo '{"a":1}' \| jq .a` |
+| libarchive | 3.8.11-r1 | bionic | zlib | BSD-2-Clause | `bsdtar --version` |
+| toybox | 0.8.15-r1 | bionic | — | BSD-2-Clause | `toybox --version` |
+| zstd | 1.5.7-r1 | bionic | — | BSD-3-Clause | `zstd --version` |
+| bpm | 0.1.0-r4 | bionic | bash, jq, curl, openssl, ca-certificates | MIT | `bpm doctor` |
+| git | 2.56.1-r1 | bionic | openssl, zlib, ca-certificates | GPL-2.0-only | `git --version` |
+| openssh | 10.6p2-r1 | bionic | openssl, zlib | ISC | `ssh -V` |
+| ncurses | 6.6-r1 | bionic | — | MIT | `tic -V` |
+| libevent | 2.1.12-r1 | bionic | — | BSD-3-Clause | (library) |
+| tmux | 3.8-r1 | bionic | libevent, ncurses | ISC | `tmux -V` |
+| less | 710-r1 | bionic | ncurses | BSD-3-Clause-or-GPL-3.0-or-later | `less --version` |
+| nano | 9.3-r1 | bionic | ncurses | GPL-3.0-or-later | `nano --version` |
+
+Notes:
+
+- Bootstrap set (first 11 rows) is bundled in the APK under
+  `assets/bootstrap/` for offline first-run; everything else downloads.
+- `git` builds single-threaded (`NO_PTHREADS`, bionic lacks
+  `pthread_setcancelstate`), `NO_RUST` (optional Rust core skipped),
+  `CSPRNG_METHOD=openssl` (bionic `getrandom` is API 28+).
+- `openssh` stubs `getrrsetbyname`/`freerrset`/`bzero` compat shims for
+  bionic; host keys are generated on-device, never at build time.
+- `tmux` uses a fnmatch-based compat `glob` (bionic `glob()` is API 28+).
+
+## Repo commands
+
+```sh
+bpm repo add bionicshell https://example.invalid/bionicshell-repo
+bpm update
+bpm search git
+bpm info git
+bpm install git
+bpm list
+bpm verify
+bpm remove git
+bpm doctor
+```
+
+Offline `install` without a cached index fails with
+`no cached repository index; run bpm update` by design.
+
+## Publishing a new catalog
+
+```sh
+# 1. Build packages into a repo pool (recipes):
+python3 scripts/build_recipe.py packages/git/recipe.sh --repo /path/to/repo
+# 2. Publish signed static repo:
+python3 scripts/publish_repo.py --repo /path/to/repo --out /path/to/stage \
+    --sign-key /path/to/private.pem --pubkey /path/to/public.pem
+# 3. Serve /path/to/stage over HTTPS; users: bpm repo add + bpm update.
+```
