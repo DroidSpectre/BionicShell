@@ -81,11 +81,11 @@ Native helpers (`scripts/build_native.py`) need `aarch64-linux-gnu-gcc` + `musl-
 ## Verify
 
 ```sh
-python3 scripts/build.py check   # java6 + fetch-llama + bpm + unit tests
+python3 scripts/build.py check   # single gate: java6 + fetch-llama + bpm + bpkg + recipes + publisher + unit tests
 sha256sum -c SHA256SUMS          # inside the release directory
 ```
 
-Script tests also live under `scripts/test_*.py` (bpkg, bpm, build_recipe, check_java6, fetch_llama).
+Script tests also live under `scripts/test_*.py` (bpkg, bpm, build_recipe, check_java6, fetch_llama, publish_repo).
 
 ## Components
 

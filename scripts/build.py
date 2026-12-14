@@ -339,6 +339,9 @@ def main():
         run([sys.executable, str(ROOT / "scripts" / "test_check_java6.py")], cwd=ROOT / "scripts")
         run([sys.executable, str(ROOT / "scripts" / "test_fetch_llama.py")], cwd=ROOT / "scripts")
         run([sys.executable, str(ROOT / "scripts" / "test_bpm.py")], cwd=ROOT / "scripts")
+        run([sys.executable, str(ROOT / "scripts" / "test_bpkg.py")], cwd=ROOT / "scripts")
+        run([sys.executable, str(ROOT / "scripts" / "test_build_recipe.py")], cwd=ROOT / "scripts")
+        run([sys.executable, str(ROOT / "scripts" / "test_publish_repo.py")], cwd=ROOT / "scripts")
         run_tests(args.tests)
         return
     if args.command in ("apk", "check", "release"):
@@ -347,6 +350,9 @@ def main():
             run([sys.executable, str(ROOT / "scripts" / "test_check_java6.py")], cwd=ROOT / "scripts")
             run([sys.executable, str(ROOT / "scripts" / "test_fetch_llama.py")], cwd=ROOT / "scripts")
             run([sys.executable, str(ROOT / "scripts" / "test_bpm.py")], cwd=ROOT / "scripts")
+            run([sys.executable, str(ROOT / "scripts" / "test_bpkg.py")], cwd=ROOT / "scripts")
+            run([sys.executable, str(ROOT / "scripts" / "test_build_recipe.py")], cwd=ROOT / "scripts")
+            run([sys.executable, str(ROOT / "scripts" / "test_publish_repo.py")], cwd=ROOT / "scripts")
             run([sys.executable, str(ROOT / "scripts" / "check_java6.py"),
                  str(APP / "src" / "main" / "java")])
             run_tests()
