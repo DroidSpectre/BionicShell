@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. No sub-agents — implement natively, step by step, committing per task. **No builds without direct human permission. No push/tag/release until device-green and Gate 4 APPROVE.**
 
-**Goal:** Replace the live first-run install loop with a Termux-methodology prebuilt prefix (cleanroom): host-generated zip containing the complete bionic Unix userland, extracted atomically on first launch, with a truthful pre-seeded `bpm` database.
+**Goal:** Replace the live first-run install loop with a Termux-methodology prebuilt prefix (cleanroom): host-generated zip containing the lean first-run bionic essentials (prompt + `bpm` + fetch/verify + coreutils-class tools), extracted atomically on first launch, with a truthful pre-seeded `bpm` database — everything beyond essentials downloads on demand over HTTPS. Streamlined, efficient, simple (KISS), powerful; no all-in-one APK.
 
-**Architecture:** Host generator (`scripts/generate_prefix.py`, original code) resolves the dependency closure from `.bpkg` manifests, extracts payloads into a staging tree, pre-seeds `db.json`/`config.json`, signs the bundled index under a new key, and emits one deterministic `prefix.zip` asset. `RuntimeBootstrap` extracts to `usr-staging`, recreates symlinks, verifies checksums, atomically renames to `usr`, then runs a one-shot second stage. `bpm` becomes truthful on day one (`bpm list` shows the full closure).
+**Architecture:** Host generator (`scripts/generate_prefix.py`, original code) resolves the dependency closure from `.bpkg` manifests for the bundled essentials only, extracts payloads into a staging tree, pre-seeds `db.json`/`config.json`, signs the bundled index under a new key, and emits one deterministic `prefix.zip` asset. `RuntimeBootstrap` extracts to `usr-staging`, recreates symlinks, verifies checksums, atomically renames to `usr`, then runs a one-shot second stage. `bpm` becomes truthful on day one (`bpm list` shows the bundled closure) and pulls everything else from the signed HTTPS repo (`repo add` → `update` → `install`).
 
 **Tech Stack:** Python (`generate_prefix.py`, `bpkg.py`, `build_recipe.py`, `build.py`), Bash (`bpm.sh`, recipes), Java 8 (`RuntimeBootstrap.java`, `RuntimePaths.java`, `RegressionSelfTest.java`), ECDSA P-256/SHA-256, zstd payloads, `ZipInputStream` extraction.
 
@@ -15,6 +15,7 @@
 - Cleanroom only: reimplement documented behaviors (prebuilt prefix, staging rename, pre-seeded DB, one-shot second stage). No code copied from Termux, Debian, Alpine, or any agent project.
 - Package stays `com.bionic.shell`; signing identity of the *app* unchanged; mainline stays `0.12.x` (next `0.12.6`/`60` after device-green; `0.13+` reserved to `proto_dev/`).
 - Native-first: no proot, chroot, qemu, root, VM, or bundled Debian/rootfs image. AOSP's AVF Debian VM and proot-distro/Cortex-style foreign filesystems are explicitly rejected as bases (catalog doc §10); they may only return as optional views behind `bpm`. Bionic backbone only in this plan; glibc/musl agent lanes are project-specific and reopen later per verified artifact (see catalog doc §6.4).
+- **Network-first, lean APK (KISS):** BionicShell is an online terminal. The APK bundles only the minimum first-run prefix needed to reach a prompt and to fetch everything else (`bash` + `bpm` + `curl/openssl/jq/ca-certificates` + coreutils-class essentials). All other packages, runtimes, and agents download on demand over HTTPS via `bpm repo add` / `bpm update` / `bpm install`. No 100 GB all-in-one APK; no bundled catalog beyond first-run essentials. Offline first-run works (prompt + `bpm` usable with the network unplugged; installs queue until online), but offline is a degraded mode, not the product model. Internet permission (`INTERNET`, already declared) is required for packages, `git`, websearch, and all data access.
 - No push/tag/release until device-verified; local commits only; Gate 4 required before any remote write.
 - Every `.bpkg`: license + license file in payload; ELF `p_align >= 16384`; static ELFs rejected unless recipe opts in.
 - Signing private key lives outside the repo (0600), never committed, never in the APK; new pubkey ships in `app/src/main/assets/repo/` and `etc/bpm/public.pem`.
@@ -27,7 +28,8 @@
 3. New pubkey signature mismatch bricks `bpm update` (old installs rotate trust on APK install; data wipe documented) — expect loud `doctor` failure, not silent acceptance.
 4. Symlink in payload escapes `$PREFIX` (`../`, absolute) — expect rejection at generate time and at extract time.
 5. `PATH` flip (`$PREFIX/bin` before `/system/bin`) breaks wrapper/llama resolution — expect `which tar` + llama smoke to pin it.
-6. Competitor regression: proot/VM approaches (AOSP Terminal, Cortex) make "native instant" feel slow by comparison — expect the device sheet to measure time-to-prompt and offline boot, our stated differentiators (catalog doc §10.3).
+6. Competitor regression: proot/VM approaches (AOSP Terminal, Cortex) make "native instant" feel slow by comparison — expect the device sheet to measure time-to-prompt (online and offline), our stated differentiators (catalog doc §10.3).
+7. Network assumption creep: bundling more than essentials inflates the APK and contradicts KISS — expect the bundled set to stay minimal (essentials only); catalog/runtimes/agents download on demand. Offline first-run must still reach a prompt with `bpm` usable; installs simply wait for connectivity.
 
 ---
 
@@ -55,7 +57,7 @@
 - Modify: `packages/toybox/recipe.sh` — install applet symlinks (`make install` style into `$PREFIX/bin`: `ls, cp, mv, rm, cat, head, tail, wc, sort, grep, sed, awk, find, xargs, sha256sum, mktemp, date, tar`-replacement notes) instead of multicall-only `install_flat`; keep libarchive `bsdtar` as `tar`
 - Test: `scripts/test_build_recipe.py` — one case (or table entry) per new recipe
 
-**Scope (Termux first-run parity, bionic-native only):** `gzip, xz, bzip2, findutils, diffutils, patch, unzip, ed, dos2unix, dash, lsof` subset — each only if it builds and smokes on this host; `procps/util-linux/inetutils/net-tools` partial subsets where Android permits, with honest exclusions documented in `docs/PACKAGES.md` (never fake-installed).
+**Scope (lean essentials only — KISS):** the bundled prefix carries only what first-run needs to reach a prompt and fetch: existing seed essentials (`bash, bpm, curl, openssl, ca-certificates, jq, zlib`) + toybox-applet coreutils + `tar` handling. Everything else (`git, tmux, nano, less, openssh, gzip, xz, findutils, diffutils, patch, unzip, ed, dash, lsof`, runtimes, agents) is *downloadable on demand* from the signed HTTPS repo — recipes are still authored (Task 1 becomes "catalog recipes," not "bundled recipes") but their `.bpkg`s are published to the repo, not forced into `prefix.zip`. `procps/util-linux/inetutils/net-tools` partials only if a remote-install smoke needs them; honest exclusions documented in `docs/PACKAGES.md`.
 
 - [ ] **Step 1:** For each tool: failing recipe test first → run → FAIL (missing recipe).
 - [ ] **Step 2:** Implement `stage()` (fetch+verify+cross-configure+strip+license) → run test → PASS + `bpkg.py verify` OK.
@@ -66,11 +68,11 @@
 
 **Files:**
 - Create: `scripts/generate_prefix.py`, `scripts/test_generate_prefix.py`
-- Modify: `docs/PACKAGES.md` (first-run set table: 18 existing + Task 1 additions, closure noted)
+- Modify: `docs/PACKAGES.md` (bundled-essentials table vs downloadable catalog table; HTTPS repo URL + `repo add` flow)
 
 **Interfaces:**
 - Consumes: built pool dir (`pool/<name>/<name>-<ver>-arm64-v8a-bionic.bpkg`), `--sign-key`, `--pubkey`
-- Produces: `app/src/main/assets/bootstrap/prefix.zip` + `SHA256SUMS`; staging tree with pre-seeded `var/lib/bpm/db.json` (all packages installed: version/abi/sha256/payload_sha256/license/files/depends/provides/conflicts), `etc/bpm/config.json` (default repo `file://…/etc/bpm/repo`), `etc/bpm/repo/{pool/,stable/arm64-v8a/bionic/index.json{,.sig}}`, symlink manifest, deterministic zip (sorted entries, fixed mtime)
+- Produces: `app/src/main/assets/bootstrap/prefix.zip` + `SHA256SUMS` (essentials only); staging tree with pre-seeded `var/lib/bpm/db.json` (bundled packages installed: version/abi/sha256/payload_sha256/license/files/depends/provides/conflicts), `etc/bpm/config.json` (bundled `file://…/etc/bpm/repo` as offline fallback + HTTPS catalog repo registered), `etc/bpm/repo/{pool/,stable/arm64-v8a/bionic/index.json{,.sig}}` for the bundled subset, symlink manifest, deterministic zip (sorted entries, fixed mtime); full catalog published separately via `publish_repo.py` to HTTPS hosting
 
 - [ ] **Step 1:** Failing tests: closure resolution (diamond + missing dep + cycle + conflict), DB seeding truthfulness, symlink round-trip (incl. escape rejection), zip determinism (same inputs → same bytes), tampered payload rejected.
 - [ ] **Step 2:** Implement generator (topological extract in closure order; fail closed on ELF/license/ABI/path violations).
@@ -119,9 +121,9 @@
 
 - [ ] **Step 1:** Full host gate `JAVA_HOME=… python3 scripts/build.py check` → all suites green (recipe suite only rerun if recipes changed).
 - [ ] **Step 2:** Build local APK fast path (`build.py apk` + manual archive/SHA256SUMS, as in v0.12.5-local) → `/sdcard/Download/BionicShell/v0.12.6-local/`. Verify badging/signer/checksums.
-- [ ] **Step 3:** Device sheet (fresh/wiped prefix): no manual bootstrap; `which tar grep ls sed awk find xargs`, `git --version`, `tmux -V`, `nano --version`, `ssh -V`, `less --version`, `gzip --version`, `zstd --version`, `bpm list` (full closure), `bpm doctor`, `bpm update` (valid under new key), kill-mid-first-run → relaunch recovers. Record File Cabinet logs.
+- [ ] **Step 3:** Device sheet (fresh/wiped prefix): no manual bootstrap; offline prompt reached (`which tar grep ls sed awk` from essentials), then online: `bpm update` (valid under new key), `bpm install git tmux nano less openssh gzip`, `git --version`, `tmux -V`, `nano --version`, `ssh -V`, `less --version`, `gzip --version`, `zstd --version`, `bpm list` (bundled + installed), `bpm doctor`, kill-mid-first-run → relaunch recovers. Record File Cabinet logs.
 - [ ] **Step 4:** Local commit only. **Stop. Wait for human device-green + Gate 4 APPROVE before any push/tag/release.**
 
-Expected outcome: fresh install launches into a complete, controlled Unix with zero manual steps; `bpm` DB truthful; agent lanes remain deferred project-specific work.
+Expected outcome: fresh install launches into a lean, controlled Unix (essentials bundled, prompt in seconds, offline-capable first run) with everything else one `bpm install` away over HTTPS; `bpm` DB truthful; agent lanes remain deferred project-specific work.
 
-**Landscape note (2026-12-14 research, catalog doc §10):** Termux is the only shipped native-bionic precedent for this shape; AOSP Terminal (AVF Debian VM, ~550 MB download) and proot distros (Andronix/UserLAnd/proot-distro) trade instant native boot for foreign filesystems, and Cortex (`LD_PRELOAD` Ubuntu remap) is the productionized form of our rejected debian_view. None is a template. Our claimed edges to defend in the device sheet: seconds to prompt, fully offline first run, no VM/rootfs bytes in the APK, single-APK multi-libc.
+**Landscape note (2026-12-14 research, catalog doc §10):** Termux is the only shipped native-bionic precedent for this shape; AOSP Terminal (AVF Debian VM, ~550 MB download) and proot distros (Andronix/UserLAnd/proot-distro) trade instant native boot for foreign filesystems, and Cortex (`LD_PRELOAD` Ubuntu remap) is the productionized form of our rejected debian_view. None is a template. Our claimed edges to defend in the device sheet: seconds to prompt (online and offline), lean APK with no VM/rootfs bytes, download-on-demand catalog, single-APK multi-libc.

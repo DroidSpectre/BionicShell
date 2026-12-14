@@ -32,8 +32,12 @@ sourcing, public-mirror limits, and the bionic/glibc/musl lane split.
 
 Notes:
 
-- Bootstrap set (first 11 rows) is bundled in the APK under
-  `assets/bootstrap/` for offline first-run; everything else downloads.
+- Delivery model (see `docs/PACKAGE-REPO-CATALOG.md` §9): lean bundle
+  in the APK (first-run essentials only, so first launch works offline
+  to a prompt); everything else — catalog, runtimes, agents — downloads
+  on demand over HTTPS via `bpm repo add` / `bpm update` / `bpm install`.
+  BionicShell is network-first (packages, `git`, websearch, all data
+  access); offline is a degraded mode, not the product.
 - `git` builds single-threaded (`NO_PTHREADS`, bionic lacks
   `pthread_setcancelstate`), `NO_RUST` (optional Rust core skipped),
   `CSPRNG_METHOD=openssl` (bionic `getrandom` is API 28+).
@@ -55,8 +59,10 @@ bpm remove git
 bpm doctor
 ```
 
-Offline `install` without a cached index fails with
-`no cached repository index; run bpm update` by design.
+Without a cached index, `install`/`search`/`info` fail with
+`no cached repository index; run bpm update` by design — run
+`bpm update` (needs connectivity to the configured HTTPS repo)
+first, after which installs proceed over the network.
 
 ## Publishing a new catalog
 

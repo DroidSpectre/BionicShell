@@ -323,12 +323,27 @@ That is a defensible position in an unstandardized field: we control
 what runs, we can prove what it is, and the lanes exist exactly where
 compatibility demands them.
 
-## 9. Related documents
+## 9. Delivery model — lean bundle, everything else downloads
 
-- `docs/PACKAGES.md` — catalog table, repo commands, publishing flow
-- `docs/superpowers/plans/2026-12-10-bionicshell-native-terminal.md` —
-  phased plan; Phase 3 defines the agent lanes
-- `proto_dev/README.md` — quarantined Debian-view prototype record
+Clarification (2026-12-14): "offline" describes only the first-run
+bootstrap, never the product. BionicShell is a **network-first**
+terminal (KISS: streamlined, efficient, simple, powerful):
+
+- **Bundled in the APK:** only the minimum first-run prefix —
+  `bash` + `bpm` + `curl`/`openssl`/`jq`/`ca-certificates` + coreutils-class
+  essentials — enough to reach a prompt and fetch everything else,
+  with or without connectivity. This is a burden to minimize, not a
+  catalog to maximize. No all-in-one 100 GB APK.
+- **Downloaded on demand over HTTPS:** every non-essential package,
+  runtime, and agent, via `bpm repo add` → `bpm update` →
+  `bpm install`. `git`, websearch, package management, and all data
+  access assume the network (`INTERNET` permission already declared).
+- Offline degrades gracefully (prompt + `bpm` still usable; installs
+  wait for connectivity) but is never the intended steady state.
+
+Termux works the same way: a ~31 MB bootstrap zip in the APK, then
+`pkg install` pulls from the network forever after. AOSP and proot
+distros invert it (huge first download) — heavier, not leaner.
 
 ## 10. First-run landscape — every Android Linux methodology
 
