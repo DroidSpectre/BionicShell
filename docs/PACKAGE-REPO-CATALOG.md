@@ -225,7 +225,7 @@ downloaded) `readelf` interpreter checks. `arm64`/`aarch64` only.
 | **DeepSeek Harness** (`dsh`) | MIT, Node/pnpm, Cordis plugin harness | No standalone Linux binary releases (GitHub 404 on latest-release API = no releases); run via `npx @deepseek-ai/dsh` or source build (Node ^22.19/24). Desktop: macOS/Windows only | **bionic backbone** (Node runtime) | Not a lane candidate at all: it is a JS harness. Integration = Node.js bionic package + `dsh` npm payload, same shape as Pi-on-Termux. Developer-preview stability warning applies. |
 | **Hermes Agent** (Nous Research) | MIT (repo present), Python | No Linux binary assets (latest release v1.0.4 ships no arm64 binaries); install = source script `~/.hermes/hermes-agent/` + `~/.local/bin/hermes` wrapper; gateway + TUI | **bionic backbone** (Python runtime) | Python-source agent: needs a bionic Python package, then runs as scripts. No ELF lane involved. Always-on gateway design conflicts with Android lifecycle — evaluate as CLI-only first. |
 | **Dots** (OpenAI) | **Closed service, not open source** | No downloadable binary at all: cloud agents ("your dot") with their own cloud computer, ChatGPT Pro/Business/Enterprise plans | **None — out of scope** | Verified closed (openai.com/index/introducing-dots, learn.chatgpt.com/docs/dots). Cannot be cataloged, repacked, or self-hosted. Listed here so the name is never confused with an installable agent. |
-| **Goose** (AAIF/Linux Foundation) | Apache-2.0, Rust | Single-binary Rust agent (desktop/CLI/API); per-release libc assets not yet verified | TBD — verify before cataloging | Reputable (Block → AAIF). Rust binaries are often musl-static or glibc-dynamic; must readelf the actual release asset. |
+| **Goose** (AAIF/Linux Foundation) | Apache-2.0, Rust | `goose-aarch64-unknown-linux-gnu.tar.gz` **and** `goose-aarch64-unknown-linux-musl.tar.gz` (+ vulkan variants, `.rpm`s) — verified v1.63.0 asset names | glibc (default) or musl | Dual-lane publishing like OpenCode/Kilo. Either task lane works; header proof still required before any repack. |
 | **Crush** (Charm) | FSL-1.1-MIT (source-available, not OSI) | Single Go binary | TBD — verify; license review first | Go binaries are typically static (no libc interp) → may run on bionic directly without any lane. License is not OSI open source; decision needed before shipping. |
 | **Cline / Qwen Code / Aider** | Apache-2.0 | IDE/CLI agents; Aider is Python (`pip`), Cline/Qwen are npm/Node shapes | Likely **bionic backbone** (Node/Python) | No verified standalone arm64 ELF lane yet. Same treatment as Pi/Hermes: backbone runtime first, binary never assumed. |
 | **Roo Code / Continue** | Apache-2.0 but dead | Roo archived 2026-05-15; Continue read-only/unmaintained | **Exclude** | Documented so they are not rebuilt from stale lists. |
@@ -329,3 +329,102 @@ compatibility demands them.
 - `docs/superpowers/plans/2026-12-10-bionicshell-native-terminal.md` —
   phased plan; Phase 3 defines the agent lanes
 - `proto_dev/README.md` — quarantined Debian-view prototype record
+
+## 10. First-run landscape — every Android Linux methodology
+
+Research record (2026-12-14). Question: besides Termux, is there any
+other original bionic-native shell, and what does each first run
+include? Answer first: **Termux remains the only shipped,
+bionic-native, prebuilt-prefix methodology.** Everything else is a VM,
+a proot fake-root, an `LD_PRELOAD` path-remap, or an emulator. This
+section diffs them so the backbone plan covers its bases knowingly,
+not by accident.
+
+### 10.1 AOSP Linux Terminal (Android 15 QPR1+ → 16/17)
+
+Not a bionic shell. `com.android.virtualization.terminal` boots a
+**Debian VM via AVF (crosvm) with its own guest kernel**: enable
+"Linux development environment" in Developer Options (hidden,
+Pixel/AVF devices only), launch Terminal, download a **~500–630 MB**
+Debian image from Google, boot it, connect a WebView to `ttyd` inside
+the guest over HTTP, network via Android tethering, shared folder at
+`/mnt/shared`. First-run contents = full Debian base as user `droid`
+with working `apt` (and Weston GUI apps from 16 QPR2 via gfxstream).
+Costs: VM boot time, RAM cap, multi-GB disk, no camera/sensors,
+experimental stability. Its image recipe (`build/debian/build.sh` in
+AOSP Virtualization) is public — relevant only if an optional view is
+ever revived. For BionicShell (no VM, no rootfs, no download) it is a
+contrasting pole, not a template: it proves Google chose Crostini-style
+virtualization and abandoned the native path we occupy.
+
+
+### 10.2 The families
+
+**A. Bionic-native (our family).**
+- *Termux* — prebuilt prefix zip → staging extract → atomic rename →
+  pre-seeded dpkg DB → second-stage postinsts. ~30 direct packages +
+  closure; `apt` functional day one; offline first run; seconds.
+- *BionicShell today* — bundled `.bpkg` seed → live install loop at
+  first launch (`bootstrap.sh`, 9 packages, ~2 s); `bpm` DB created
+  empty afterward (untruthful). The prebuilt-prefix plan converges
+  this to Termux's shape cleanroom-style.
+- *Single-agent native ports* (`opencode-bionic`, `cline-termux`) —
+  prove Bun/opentui agents can be rebuilt for bionic (patched JIT,
+  16K-aligned `.so`s). Ports, not shells; Termux-hosted.
+
+**B. proot fake-root distros (stock glibc/musl binaries, ptrace).**
+Termux `proot-distro`, Andronix (9 distros, downloads rootfs then
+`apt`, ~5–30 min), UserLAnd (proot/VM/QEMU modes), AnLinux
+(paste-into-Termux scripts), Debian Noroot (legacy), Linux Deploy
+(root), RedTerm, LowLevelIDE (Alpine minirootfs), libtermux-android.
+First run everywhere: download a full rootfs → fake chroot →
+distro's own manager. Costs: ptrace overhead (~10–25×), download
+required, Android 12+ phantom-process kills. Family trait: the
+*distro* owns the filesystem; the app only provides proot + terminal.
+
+**C. Loader/path-remap native distros (no proot, no VM).**
+- *Cortex Terminal* — ships an Ubuntu 26.04 arm64 rootfs and runs
+  **stock Ubuntu binaries** on the host kernel via an `LD_PRELOAD`
+  path mapper (`/usr`, `/etc` → app storage). Productionized cousin
+  of our quarantined `debian_view` idea; `apt` with Ubuntu archive
+  day one. Reintroduces the foreign-filesystem world we rejected —
+  useful as existence proof, not as substrate.
+- *mo-jit Terminal* (pre-alpha) — ARM64→ARM64 JIT + in-process syscall
+  gate over a Debian rootfs; ~2× speed claim, unproven at scale.
+- *Z2Term* — Alpine/Ubuntu/Arch/Kali in one APK with GUI tab and
+  Android-automation helpers; rootfs-download model.
+
+**D. Emulators (explicit non-bionic).**
+- *Ghostty Android* — Alpine/Debian via a bundled arm64 emulator;
+  its README explicitly excludes "Native, Termux-like
+  Android-compatible userland." The honest opposite pole.
+
+### 10.3 First-run diff
+
+| Axis | Termux | AOSP Terminal | proot distros | BionicShell today | Planned prefix |
+|---|---|---|---|---|---|
+| Kernel | Host, native | Guest (VM) | Host, ptrace fake-root | Host, native | Host, native |
+| Libc | bionic (rebuilt) | glibc (Debian) | glibc/musl (stock) | bionic (rebuilt) | bionic (rebuilt) |
+| Payload | ~31 MB zip in APK | ~550 MB download | ~200 MB–2 GB download | 6.7 MB seed in APK | ~25 MB zip in APK |
+| To prompt | Seconds | Minutes | Minutes | ~2 s (9 pkgs) | Seconds |
+| Manager day one | `apt`, DB seeded | `apt`, Debian DB | `apt/apk`, distro DB | `bpm` after loop; DB empty | `bpm`, DB pre-seeded |
+| Day-one tools | ~30 + closure | Debian base (100s) | Distro base + extras | 9 (no git/editor) | 18 + new recipes (~28) |
+| Offline | Yes | No | No | Yes | Yes |
+| Kill mid-setup | Retry clean | VM recovery wipe | Half rootfs | Half prefix, silent | Retry clean (atomic) |
+
+### 10.4 What this means for the plan
+
+- The prebuilt-prefix methodology has exactly one proven native
+  precedent (Termux). Adopting its *shape* cleanroom-style is the
+  lowest-risk path to a truthful first run; deviating needs evidence
+  Termux does not provide.
+- AOSP/Cortex/proot all buy catalog size with a foreign filesystem
+  (VM image, stock rootfs, or remapped `/usr`). We rejected that trade
+  deliberately (`proto_dev/` record). If catalog pace ever demands
+  it, it returns as an optional view behind `bpm` — never as the base.
+- Our remaining differentiation: native speed without VM/proot, plus
+  multi-libc task lanes in one APK. Nobody else ships that combination.
+- Agent-lane note: Goose now verified dual-lane (gnu + musl arm64
+  assets, v1.63.0), joining OpenCode/Kilo/Claude. Crush remains
+  unverified (single `Linux_arm64` asset, FSL license). Grok Build
+  remains deferred. None of this is on the backbone critical path.

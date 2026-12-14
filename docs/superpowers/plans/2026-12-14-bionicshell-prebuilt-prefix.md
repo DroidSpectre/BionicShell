@@ -8,13 +8,13 @@
 
 **Tech Stack:** Python (`generate_prefix.py`, `bpkg.py`, `build_recipe.py`, `build.py`), Bash (`bpm.sh`, recipes), Java 8 (`RuntimeBootstrap.java`, `RuntimePaths.java`, `RegressionSelfTest.java`), ECDSA P-256/SHA-256, zstd payloads, `ZipInputStream` extraction.
 
-**Spec:** `docs/PACKAGE-REPO-CATALOG.md` (catalog design record, verified agent survey, lane rationale); `docs/superpowers/plans/2026-12-10-bionicshell-native-terminal.md` (superseded phases for catalog/runtime; this plan replaces its first-run mechanics).
+**Spec:** `docs/PACKAGE-REPO-CATALOG.md` (catalog design record, verified agent survey, lane rationale, §10 first-run landscape: AOSP AVF VM vs proot distros vs Cortex loader-remap vs native bionic); `docs/superpowers/plans/2026-12-10-bionicshell-native-terminal.md` (superseded phases for catalog/runtime; this plan replaces its first-run mechanics).
 
 ## Global Constraints
 
 - Cleanroom only: reimplement documented behaviors (prebuilt prefix, staging rename, pre-seeded DB, one-shot second stage). No code copied from Termux, Debian, Alpine, or any agent project.
 - Package stays `com.bionic.shell`; signing identity of the *app* unchanged; mainline stays `0.12.x` (next `0.12.6`/`60` after device-green; `0.13+` reserved to `proto_dev/`).
-- Native-first: no proot, chroot, qemu, root, or bundled Debian/rootfs image. Bionic backbone only in this plan; glibc/musl agent lanes are project-specific and reopen later per verified artifact (see catalog doc §6.4).
+- Native-first: no proot, chroot, qemu, root, VM, or bundled Debian/rootfs image. AOSP's AVF Debian VM and proot-distro/Cortex-style foreign filesystems are explicitly rejected as bases (catalog doc §10); they may only return as optional views behind `bpm`. Bionic backbone only in this plan; glibc/musl agent lanes are project-specific and reopen later per verified artifact (see catalog doc §6.4).
 - No push/tag/release until device-verified; local commits only; Gate 4 required before any remote write.
 - Every `.bpkg`: license + license file in payload; ELF `p_align >= 16384`; static ELFs rejected unless recipe opts in.
 - Signing private key lives outside the repo (0600), never committed, never in the APK; new pubkey ships in `app/src/main/assets/repo/` and `etc/bpm/public.pem`.
@@ -27,6 +27,7 @@
 3. New pubkey signature mismatch bricks `bpm update` (old installs rotate trust on APK install; data wipe documented) — expect loud `doctor` failure, not silent acceptance.
 4. Symlink in payload escapes `$PREFIX` (`../`, absolute) — expect rejection at generate time and at extract time.
 5. `PATH` flip (`$PREFIX/bin` before `/system/bin`) breaks wrapper/llama resolution — expect `which tar` + llama smoke to pin it.
+6. Competitor regression: proot/VM approaches (AOSP Terminal, Cortex) make "native instant" feel slow by comparison — expect the device sheet to measure time-to-prompt and offline boot, our stated differentiators (catalog doc §10.3).
 
 ---
 
@@ -122,3 +123,5 @@
 - [ ] **Step 4:** Local commit only. **Stop. Wait for human device-green + Gate 4 APPROVE before any push/tag/release.**
 
 Expected outcome: fresh install launches into a complete, controlled Unix with zero manual steps; `bpm` DB truthful; agent lanes remain deferred project-specific work.
+
+**Landscape note (2026-12-14 research, catalog doc §10):** Termux is the only shipped native-bionic precedent for this shape; AOSP Terminal (AVF Debian VM, ~550 MB download) and proot distros (Andronix/UserLAnd/proot-distro) trade instant native boot for foreign filesystems, and Cortex (`LD_PRELOAD` Ubuntu remap) is the productionized form of our rejected debian_view. None is a template. Our claimed edges to defend in the device sheet: seconds to prompt, fully offline first run, no VM/rootfs bytes in the APK, single-APK multi-libc.
