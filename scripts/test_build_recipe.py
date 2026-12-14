@@ -76,6 +76,75 @@ class BuildRecipeTest(unittest.TestCase):
         self.assertIn("share/licenses/openssh/LICENSE", manifest["files"])
         self.assertIn("bin/ssh", manifest["files"])
 
+    def _repo_with_task4_deps(self):
+        """Copy bootstrap pool + already-built Task 3 packages when present."""
+        import shutil as _shutil
+        repo = self._repo_with_bootstrap()
+        # Task 3 outputs (git/openssh) live only in temp repos during their tests;
+        # Task 4 deps (openssl/zlib) are already in bootstrap. Nothing extra needed.
+        return repo
+
+    def _assert_package(self, repo, name, version, binary, license_file):
+        package = repo / "pool" / name / ("%s-%s-arm64-v8a-bionic.bpkg" % (name, version))
+        self.assertTrue(package.is_file(), "expected %s" % package)
+        manifest = bpkg.verify_package(package)
+        self.assertEqual(name, manifest["name"])
+        self.assertEqual("bionic", manifest["abi"])
+        self.assertIn(license_file, manifest["files"])
+        self.assertIn(binary, manifest["files"])
+        return manifest
+
+    def test_ncurses_recipe_builds_package(self):
+        repo = self._repo_with_task4_deps()
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "ncurses" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        self._assert_package(repo, "ncurses", "6.6-r1", "lib/libncursesw.so.6",
+                             "share/licenses/ncurses/COPYING")
+
+    def test_libevent_recipe_builds_package(self):
+        repo = self._repo_with_task4_deps()
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "libevent" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        self._assert_package(repo, "libevent", "2.1.12-r1", "lib/libevent-2.1.so",
+                             "share/licenses/libevent/LICENSE")
+
+    def test_tmux_recipe_builds_package(self):
+        repo = self._repo_with_task4_deps()
+        # tmux depends on ncurses+libevent built above in same repo (build order enforced by test).
+        for dep in ("ncurses", "libevent"):
+            recipe = Path(__file__).resolve().parents[1] / "packages" / dep / "recipe.sh"
+            code, _, error = self.run_recipe(recipe, "--repo", repo)
+            self.assertEqual(0, code, error)
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "tmux" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        self._assert_package(repo, "tmux", "3.8-r1", "bin/tmux",
+                             "share/licenses/tmux/LICENSE")
+
+    def test_less_recipe_builds_package(self):
+        repo = self._repo_with_task4_deps()
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "ncurses" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "less" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        self._assert_package(repo, "less", "710-r1", "bin/less",
+                             "share/licenses/less/LICENSE")
+
+    def test_nano_recipe_builds_package(self):
+        repo = self._repo_with_task4_deps()
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "ncurses" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "nano" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        self._assert_package(repo, "nano", "9.3-r1", "bin/nano",
+                             "share/licenses/nano/COPYING")
+
     def test_missing_recipe_is_rejected(self):
         with self.assertRaises(build_recipe.RecipeError):
             self.run_recipe(self.base / "missing.sh", "--repo", self.base / "repo")
