@@ -4,6 +4,8 @@ Signed `.bpkg` catalog for the native terminal. Packages are built from
 `packages/<name>/recipe.sh` (pinned upstream source + SHA-256), published
 as a static repo (`scripts/publish_repo.py`), and installed with `bpm`
 (`scripts/bpm.sh`). Trust root is the ECDSA P-256 signed `index.json`.
+See `docs/PACKAGE-REPO-CATALOG.md` for the full design record: upstream
+sourcing, public-mirror limits, and the bionic/glibc/musl lane split.
 
 ## Catalog (v0.12.4 candidate)
 
