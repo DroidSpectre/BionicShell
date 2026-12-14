@@ -178,30 +178,89 @@ recipe labor for zero user benefit.
 prebuilt-agent phase (see
 `docs/superpowers/plans/2026-12-10-bionicshell-native-terminal.md`,
 Phase 3) ships third-party agent binaries that exist only as finished
-upstream builds, each tied to one libc:
-
-- Agents published as `linux-arm64-musl` builds → musl lane, run via
-  the musl loader.
-- Agents published as `linux-arm64` (glibc) builds → glibc lane, run
-  via the patched glibc loader.
-
-We cannot rebuild those agents from source as `.bpkg`s the way we build
-`git` — they arrive as opaque binaries, and each upstream chooses its
+upstream builds, each tied to one libc. We cannot rebuild those agents
+from source as `.bpkg`s the way we build `git` — and several are closed
+source — they arrive as opaque binaries, and each upstream chooses its
 libc. Supporting them requires the glibc and musl lanes to exist as
 first-class catalog lanes, with their own signed indexes and loader
 routing. That is precisely why `ABIS = ("bionic", "glibc", "musl")` is
 wired through `bpkg.py`, `build_recipe.py`, `publish_repo.py`, and
 `bpm.sh` today, even though every recipe is currently bionic.
 
+**Correction (verified 2026-12-14).** An earlier draft of this section
+stated "OpenCode `linux-arm64-musl` via musl loader, Grok
+`linux-arm64` (glibc) via patched glibc loader" (carried from the
+roadmap). Direct inspection disproves the OpenCode half:
+
+- The OpenCode binary running in this development environment
+  (v1.19.6, `/usr/local/bin/opencode`) is **dynamically linked glibc**:
+  interpreter `/lib/ld-linux-aarch64.so.1`, `NEEDED libc.so.6`,
+  resolved via `ldd` in a Debian 12 (bookworm) proot. Verified by
+  `readelf`/`ldd` on the binary itself.
+- OpenCode's published assets confirm it ships **both** lanes:
+  `opencode-linux-arm64.tar.gz` (glibc) and
+  `opencode-linux-arm64-musl.tar.gz` (musl), per
+  `github.com/anomalyco/opencode/releases` and `opencode.ai/docs`.
+  Either lane can host it; glibc is the default proof.
+
+The representative agent survey below replaces assumption with
+per-project evidence. Lane assignments follow the *published artifact*,
+never the roadmap's shorthand. This correction validates the
+architecture rather than weakening it: both task lanes are required
+because real agents land in both.
+
+#### Verified agent survey (2026-12-14)
+
+Method: GitHub release asset names + installer scripts + (where
+downloaded) `readelf` interpreter checks. `arm64`/`aarch64` only.
+
+| Agent | Source | Published Linux arm64 builds | Lane for BionicShell | Notes |
+|---|---|---|---|---|
+| **OpenCode** (Anomaly/SST) | MIT, TypeScript/Bun | `opencode-linux-arm64.tar.gz` **and** `opencode-linux-arm64-musl.tar.gz` (plus `opencode-native` Rust preview, `aarch64-unknown-linux-gnu`, no musl build; OpenCode 2 desktop `.deb`/`.rpm`/AppImage) | glibc (default) or musl | Local proof: installed v1.19.6 is glibc-dynamic in Debian proot. Both lanes viable; pick glibc first. ~75–132 MB per asset. |
+| **Kilo Code** (Kilo-Org) | MIT, OpenCode fork | `kilo-linux-arm64.tar.gz` **and** `kilo-linux-arm64-musl.tar.gz` (+ baseline variants, VSIX, npm `@kilocode/cli`) | glibc or musl | Direct OpenCode lineage (§packages `@opencode-ai/*`). Mirrors OpenCode's dual-lane publishing. |
+| **Claude Code** (Anthropic) | Proprietary binary, open installer | `claude-linux-arm64.tar.gz` **and** `claude-linux-arm64-musl.tar.gz`; signed apt/dnf/apk repos | glibc or musl | Docs require Ubuntu 20.04+/Debian 10+/Alpine 3.19+; wrong-libc binary fails with missing `ld-linux`. Reputable reference for dual-lane publishing. |
+| **Codex CLI** (OpenAI) | Apache-2.0, Rust | **`codex-aarch64-unknown-linux-musl.tar.gz` only** (statically linked musl; PyPI wheels `manylinux` glibc + `musllinux` variants) | musl | Strongest proof musl lane is required: no glibc GitHub binary. Needs `bubblewrap` sandbox binary (`bwrap-aarch64-unknown-linux-musl`) alongside. |
+| **Pi** (earendil-works) | MIT, TypeScript/Node+Bun bundle | `pi-linux-arm64.tar.gz` only (124 MB Bun executable, ELF interp `/lib/ld-linux-aarch64.so.1` — verified by header read; native `.node` addons glibc-linked against system libs). npm path requires Node ≥22.19 | glibc (bundled binary) / bionic-via-Node (npm) | No musl asset published. Official Termux guide installs via `pkg install nodejs git` + npm under Termux bionic — i.e. the *JS* agent runs on the backbone, only the bundled binary needs glibc. Model for backbone-first integration. |
+| **Grok Build** (xAI) | Proprietary, closed binary | `linux-aarch64` single platform string in both installers (`x.ai/cli/install.sh`, unified `agent-host-<version>-linux-aarch64`); no musl/glibc suffix in artifact names | **Unverified — treat as glibc until proven** | Installer selects OS+arch only (`linux-aarch64`), never libc. Cannot be repacked blindly. Gate: download release, `readelf -l` interpreter + `ldd`, plus `grok --version` smoke under the patched loader before any lane assignment. Until then: **do not catalog.** |
+| **DeepSeek Harness** (`dsh`) | MIT, Node/pnpm, Cordis plugin harness | No standalone Linux binary releases (GitHub 404 on latest-release API = no releases); run via `npx @deepseek-ai/dsh` or source build (Node ^22.19/24). Desktop: macOS/Windows only | **bionic backbone** (Node runtime) | Not a lane candidate at all: it is a JS harness. Integration = Node.js bionic package + `dsh` npm payload, same shape as Pi-on-Termux. Developer-preview stability warning applies. |
+| **Hermes Agent** (Nous Research) | MIT (repo present), Python | No Linux binary assets (latest release v1.0.4 ships no arm64 binaries); install = source script `~/.hermes/hermes-agent/` + `~/.local/bin/hermes` wrapper; gateway + TUI | **bionic backbone** (Python runtime) | Python-source agent: needs a bionic Python package, then runs as scripts. No ELF lane involved. Always-on gateway design conflicts with Android lifecycle — evaluate as CLI-only first. |
+| **Dots** (OpenAI) | **Closed service, not open source** | No downloadable binary at all: cloud agents ("your dot") with their own cloud computer, ChatGPT Pro/Business/Enterprise plans | **None — out of scope** | Verified closed (openai.com/index/introducing-dots, learn.chatgpt.com/docs/dots). Cannot be cataloged, repacked, or self-hosted. Listed here so the name is never confused with an installable agent. |
+| **Goose** (AAIF/Linux Foundation) | Apache-2.0, Rust | Single-binary Rust agent (desktop/CLI/API); per-release libc assets not yet verified | TBD — verify before cataloging | Reputable (Block → AAIF). Rust binaries are often musl-static or glibc-dynamic; must readelf the actual release asset. |
+| **Crush** (Charm) | FSL-1.1-MIT (source-available, not OSI) | Single Go binary | TBD — verify; license review first | Go binaries are typically static (no libc interp) → may run on bionic directly without any lane. License is not OSI open source; decision needed before shipping. |
+| **Cline / Qwen Code / Aider** | Apache-2.0 | IDE/CLI agents; Aider is Python (`pip`), Cline/Qwen are npm/Node shapes | Likely **bionic backbone** (Node/Python) | No verified standalone arm64 ELF lane yet. Same treatment as Pi/Hermes: backbone runtime first, binary never assumed. |
+| **Roo Code / Continue** | Apache-2.0 but dead | Roo archived 2026-05-15; Continue read-only/unmaintained | **Exclude** | Documented so they are not rebuilt from stale lists. |
+
+Patterns the survey establishes:
+
+1. **Dual-lane publishing is the industry norm** for Bun/Node agents
+   (OpenCode, Kilo, Claude Code each ship glibc *and* musl arm64
+   assets). We will always need both task lanes available.
+2. **Musl-only exists in production** (Codex CLI). A glibc-only
+   catalog would exclude it; a musl-only catalog would exclude Pi's
+   bundled binary and Grok (pending verification).
+3. **Many agents need no lane at all.** Node/Python harnesses (Pi via
+   npm, DeepSeek Harness, Hermes) run on the bionic backbone once the
+   runtime exists. Static Go binaries (Crush class) may need no libc
+   lane either. The backbone absorbs these; lanes are only for
+   dynamically-linked opaque binaries.
+4. **Closed artifacts stay out until verified** (Grok Build, Dots).
+   "Published by a reputable source" is necessary but not sufficient:
+   readable release provenance + `readelf` proof + loader smoke are
+   the gate. Dots fails at the first step (no artifact exists).
+
 ### 6.4 The maintenance rule that follows
 
-- **Bionic lane:** full Unix catalog, built from our recipes. This is
-  the default lane and the first-run prefix.
-- **glibc / musl lanes:** agent/runtime lane only. Entries are
+- **Bionic backbone (default lane):** full Unix catalog, built from our
+  recipes, plus JS/Python *runtimes* (`nodejs`, `python3`) whose
+  script agents (Pi-npm, DeepSeek Harness, Hermes, Aider class) ride
+  on top. This is the first-run prefix and the integration path for
+  everything that can run as interpreted code.
+- **glibc / musl task lanes:** opaque-binary lane only. Entries are
   upstream-built binaries repacked as `.bpkg`s (payload + manifest,
   runtime libs bundled or resolved in-lane), never a duplicate Unix
-  userland. A package enters a glibc/musl lane only when an agent or
-  runtime requires that ABI.
+  userland. A package enters a glibc/musl lane only when a verified
+  agent artifact requires that ABI (OpenCode/Kilo/Claude: either;
+  Codex: musl; Pi-bundled: glibc; Grok: pending proof).
 - **One recipe, one lane.** `PKG_ABI` mismatch fails the build. Cross-
   lane dependencies are forbidden: a glibc package may depend only on
   glibc packages, because the loader and library path differ.
@@ -209,10 +268,13 @@ wired through `bpkg.py`, `build_recipe.py`, `publish_repo.py`, and
   cheap (one publisher, three outputs). Maintaining three *Unix
   catalogs* would be triple waste. We pay for the indexes, not for
   triplicated tools.
+- **Verification before cataloging:** every agent artifact gets
+  `readelf -l` (interpreter), `readelf -d` (`NEEDED`), size/hash pin,
+  and a loader `--version` smoke on device. Unverified = uncataloged.
 
 So yes: we maintain three catalogs in the index sense. No: we do not
-maintain three copies of the Unix system. One native catalog, two
-agent lanes.
+maintain three copies of the Unix system. One bionic backbone, two
+task-specific lanes for binaries we could not otherwise run.
 
 ## 7. On-device builds ("wheels in our shell")
 
