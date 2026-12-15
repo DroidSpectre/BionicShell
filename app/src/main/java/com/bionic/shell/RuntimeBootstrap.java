@@ -17,7 +17,7 @@ import java.io.Writer;
 import java.util.concurrent.TimeUnit;
 
 public final class RuntimeBootstrap {
-    private static final int RUNTIME_VERSION = 17;
+    private static final int RUNTIME_VERSION = 18;
     private static final String VERSION_FILE = ".runtime-version";
     private static final String PREFIX_ZIP_ASSET = "bootstrap/prefix.zip";
 
@@ -342,6 +342,101 @@ public final class RuntimeBootstrap {
                     + Integer.toOctalString(prefixStat.st_mode & 0777));
         } catch (Exception exception) {
             AppLog.appendLine(AppLog.SYSTEM, "prefix probe dirs threw: " + exception.getMessage());
+        }
+        probeExecVariants(context);
+    }
+
+    // Phase-2 falsification probes (logs only): distinguish SELinux /
+    // execve-denial layers when mode bits are already 0700.
+    private static void probeExecVariants(Context context) {
+        try {
+            String enforce = new String(
+                    java.nio.file.Files.readAllBytes(
+                            java.nio.file.Paths.get("/sys/fs/selinux/enforce")), "UTF-8").trim();
+            AppLog.appendLine(AppLog.SYSTEM, "prefix probe selinux enforce=" + enforce);
+        } catch (Exception exception) {
+            AppLog.appendLine(AppLog.SYSTEM, "prefix probe selinux read failed: "
+                    + exception.getMessage());
+        }
+        String nativeDir = context.getApplicationInfo().nativeLibraryDir;
+        String bashPath = new File(prefix(context), "bin/bash").getAbsolutePath();
+        // (1) Direct execve via Runtime.exec (no shell intermediary).
+        probeExec("direct", new String[] {bashPath, "--version"});
+        // (2) Via our launcher (liblauncher.so bionic <bash> --version).
+        probeExec("launcher", new String[] {
+                nativeDir + "/liblauncher.so", "bionic", bashPath, "--version"});
+        // (3) Shell-copied file: if a copy made by /system/bin/sh execs
+        // but the Java-extracted original does not, the creator/mode
+        // path is implicated; if both fail, mount/SELinux is.
+        try {
+            File copy = new File(prefix(context), "bin/.probe-bash-copy");
+            ProcessBuilder cp = new ProcessBuilder(
+                    "/system/bin/sh", "-c",
+                    "cp \"$1\" \"$2\" && chmod 700 \"$2\"", "sh", bashPath, copy.getAbsolutePath());
+            cp.redirectErrorStream(true);
+            Process cpProcess = cp.start();
+            boolean cpDone = cpProcess.waitFor(10, TimeUnit.SECONDS);
+            if (cpDone && cpProcess.exitValue() == 0 && copy.isFile()) {
+                probeExec("shellcopy", new String[] {copy.getAbsolutePath(), "--version"});
+                copy.delete();
+            } else {
+                AppLog.appendLine(AppLog.SYSTEM, "prefix probe shellcopy setup failed");
+            }
+        } catch (Exception exception) {
+            AppLog.appendLine(AppLog.SYSTEM, "prefix probe shellcopy threw: "
+                    + exception.getMessage());
+        }
+    }
+
+    private static void probeExec(String label, String[] argv) {
+        try {
+            ProcessBuilder builder = new ProcessBuilder(argv);
+            builder.redirectErrorStream(true);
+            Process process = builder.start();
+            final StringBuilder output = new StringBuilder();
+            final Process running = process;
+            Thread reader = new Thread(new Runnable() {
+                public void run() {
+                    BufferedReader input = null;
+                    try {
+                        input = new BufferedReader(
+                                new InputStreamReader(running.getInputStream(), "UTF-8"));
+                        String textLine;
+                        while ((textLine = input.readLine()) != null) {
+                            output.append(textLine).append('\n');
+                        }
+                    } catch (IOException ignored) {
+                    } finally {
+                        if (input != null) {
+                            try {
+                                input.close();
+                            } catch (IOException ignored) {
+                            }
+                        }
+                    }
+                }
+            }, "bionicshell-probe2");
+            reader.start();
+            boolean finished = process.waitFor(10, TimeUnit.SECONDS);
+            try {
+                reader.join(2000L);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            if (!finished) {
+                process.destroy();
+                AppLog.appendLine(AppLog.SYSTEM, "prefix probe exec " + label + " TIMEOUT");
+                return;
+            }
+            String text = output.toString().trim();
+            if (text.length() > 240) {
+                text = text.substring(0, 240);
+            }
+            AppLog.appendLine(AppLog.SYSTEM, "prefix probe exec " + label + " exit="
+                    + process.exitValue() + " out=" + text.replace('\n', ' '));
+        } catch (Exception exception) {
+            AppLog.appendLine(AppLog.SYSTEM, "prefix probe exec " + label + " threw: "
+                    + exception.getClass().getSimpleName() + ": " + exception.getMessage());
         }
     }
 
