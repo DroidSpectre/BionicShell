@@ -12,7 +12,7 @@ PKG_NEEDED="libssl.so.3 libcrypto.so.3 libz.so.1 libdl.so libc.so"
 PKG_DEPENDS="openssl zlib ca-certificates"
 PKG_PROVIDES=git
 PKG_CONFLICTS=
-PKG_SOURCE_URL=https://mirrors.edge.kernel.org/pub/software/scm/git/git-2.56.1.tar.xz
+PKG_SOURCE_URL=https://www.kernel.org/pub/software/scm/git/git-2.56.1.tar.xz
 PKG_SOURCE_SHA256=f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f
 
 extract_package() {
