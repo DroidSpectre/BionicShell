@@ -59,10 +59,18 @@ public final class RuntimeBootstrap {
                 throw new IOException("cannot create " + dirs[i].getAbsolutePath());
             }
         }
-        if (!version.isFile() || readVersion(version) != RUNTIME_VERSION) {
+        // Runtime trees + bpm script are NOT in prefix.zip; copy them
+        // whenever missing, independent of the prefix marker (the
+        // marker is written into staging before rename, so gating on
+        // it would skip these forever on prebuilt installs).
+        if (!new File(prefix, "lib/glibc/libc.so.6").isFile()) {
             copyAssetTree(context, "runtime/glibc", new File(prefix, "lib/glibc"));
+        }
+        if (!new File(prefix, "lib/musl/libc.so").isFile()) {
             copyAssetTree(context, "runtime/musl", new File(prefix, "lib/musl"));
-            copyAssetTree(context, "bpm/bpm.sh", new File(prefix, "lib/bpm/bpm.sh"));
+        }
+        copyAssetTree(context, "bpm/bpm.sh", new File(prefix, "lib/bpm/bpm.sh"));
+        if (!version.isFile() || readVersion(version) != RUNTIME_VERSION) {
             copyAssetTree(context, "bpm/bootstrap.sh", new File(prefix, "lib/bpm/bootstrap.sh"));
             copyAssetTree(context, "repo/bionicshell-2026.pub.pem",
                     new File(prefix, "etc/bpm/public.pem"));
@@ -147,7 +155,24 @@ public final class RuntimeBootstrap {
                             out.close();
                         }
                         if (name.startsWith("bin/") || name.startsWith("libexec/")) {
+                            // ZipInputStream drops unix modes; extracted
+                            // files land 0600/0644. setExecutable alone
+                            // silently no-ops on some Android FS setups,
+                            // so verify and fall back to Os.chmod.
                             target.setExecutable(true, false);
+                            if (!target.canExecute()) {
+                                try {
+                                    Os.chmod(target.getAbsolutePath(), 0700);
+                                } catch (ErrnoException chmodError) {
+                                    throw new IOException("cannot chmod "
+                                            + target.getAbsolutePath() + ": "
+                                            + chmodError.getMessage());
+                                }
+                            }
+                            if (!target.canExecute()) {
+                                throw new IOException("extracted file not executable: "
+                                        + target.getAbsolutePath());
+                            }
                         }
                     }
                 } finally {
