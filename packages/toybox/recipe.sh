@@ -41,8 +41,42 @@ stage() {
     sed -i 's/^CONFIG_CHCON=y/# CONFIG_CHCON is not set/' .config
     sed -i 's/^CONFIG_RUNCON=y/# CONFIG_RUNCON is not set/' .config
     sed -i 's/^CONFIG_ICONV=y/# CONFIG_ICONV is not set/' .config
+    sed -i 's/^CONFIG_CHCON=y/# CONFIG_CHCON is not set/' .config
     make -j"${JOBS:-2}"
-    HOSTCC=cc make install_flat PREFIX="$STAGE/bin"
+    HOSTCC=cc make install PREFIX="$STAGE"
+    # Flatten long-path layout: our PATH exposes only $PREFIX/bin.
+    # Move usr/bin and usr/sbin applets into bin/ (symlink targets
+    # already point at ../../bin/toybox, verified relative).
+    if [ -d "$STAGE/usr/bin" ]; then
+        for f in "$STAGE/usr/bin/"*; do
+            [ -e "$f" ] || [ -L "$f" ] || continue
+            mv "$f" "$STAGE/bin/"
+        done
+    fi
+    if [ -d "$STAGE/usr/sbin" ]; then
+        mkdir -p "$STAGE/sbin"
+        for f in "$STAGE/usr/sbin/"*; do
+            [ -e "$f" ] || [ -L "$f" ] || continue
+            mv "$f" "$STAGE/sbin/"
+        done
+    fi
+    # Repoint moved links: ../../bin/toybox escapes bin/ and sbin/.
+    for f in "$STAGE/bin/"*; do
+        if [ -L "$f" ] && [ "$(readlink "$f")" = "../../bin/toybox" ]; then
+            rm -f "$f"
+            ln -s toybox "$f"
+        fi
+    done
+    if [ -d "$STAGE/sbin" ]; then
+        for f in "$STAGE/sbin/"*; do
+            if [ -L "$f" ] && [ "$(readlink "$f")" = "../../bin/toybox" ]; then
+                rm -f "$f"
+                ln -s ../bin/toybox "$f"
+            fi
+        done
+    fi
+    rm -rf "$STAGE/usr"
+    # libarchive provides bsdtar as `tar`; drop toybox's tar applet.
     rm -f "$STAGE/bin/tar"
     "$STRIP" "$STAGE/bin/toybox"
     mkdir -p "$STAGE/share/licenses/$PKG_NAME"

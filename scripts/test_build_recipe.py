@@ -145,6 +145,21 @@ class BuildRecipeTest(unittest.TestCase):
         self._assert_package(repo, "nano", "9.3-r1", "bin/nano",
                              "share/licenses/nano/COPYING")
 
+    def test_toybox_recipe_builds_package(self):
+        repo = self.base / "repo"
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "toybox" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        manifest = self._assert_package(repo, "toybox", "0.8.15-r1", "bin/toybox",
+                                        "share/licenses/toybox/LICENSE")
+        # Flattened long-path install: core applets must live in bin/.
+        for applet in ("bin/ls", "bin/cp", "bin/grep", "bin/sed", "bin/sha256sum",
+                       "bin/find", "bin/xargs", "bin/head", "bin/wc", "bin/gzip",
+                       "bin/cat", "bin/date", "bin/mktemp", "bin/diff", "bin/patch"):
+            self.assertIn(applet, manifest["files"], applet)
+        # libarchive owns tar.
+        self.assertNotIn("bin/tar", manifest["files"])
+
     def test_missing_recipe_is_rejected(self):
         with self.assertRaises(build_recipe.RecipeError):
             self.run_recipe(self.base / "missing.sh", "--repo", self.base / "repo")
