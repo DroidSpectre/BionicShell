@@ -17,8 +17,9 @@ import java.io.Writer;
 import java.util.concurrent.TimeUnit;
 
 public final class RuntimeBootstrap {
-    private static final int RUNTIME_VERSION = 14;
+    private static final int RUNTIME_VERSION = 15;
     private static final String VERSION_FILE = ".runtime-version";
+    private static final String PREFIX_ZIP_ASSET = "bootstrap/prefix.zip";
 
     private RuntimeBootstrap() {
     }
@@ -33,6 +34,14 @@ public final class RuntimeBootstrap {
 
     public static void ensure(Context context) throws IOException {
         File prefix = prefix(context);
+        File version = new File(prefix, VERSION_FILE);
+        boolean prefixReady = version.isFile()
+                && readVersion(version) == RUNTIME_VERSION
+                && new File(prefix, "bin/bash").isFile()
+                && new File(prefix, "var/lib/bpm/db.json").isFile();
+        if (!prefixReady && hasAsset(context, PREFIX_ZIP_ASSET)) {
+            installPrebuiltPrefix(context);
+        }
         File[] dirs = new File[] {
                 prefix,
                 new File(prefix, "bin"),
@@ -50,7 +59,6 @@ public final class RuntimeBootstrap {
                 throw new IOException("cannot create " + dirs[i].getAbsolutePath());
             }
         }
-        File version = new File(prefix, VERSION_FILE);
         if (!version.isFile() || readVersion(version) != RUNTIME_VERSION) {
             copyAssetTree(context, "runtime/glibc", new File(prefix, "lib/glibc"));
             copyAssetTree(context, "runtime/musl", new File(prefix, "lib/musl"));
@@ -62,7 +70,218 @@ public final class RuntimeBootstrap {
             writeText(version, String.valueOf(RUNTIME_VERSION));
         }
         writeWrappers(context);
-        ensureBootstrapped(context);
+        if (hasAsset(context, PREFIX_ZIP_ASSET)) {
+            runSecondStage(context);
+        } else {
+            ensureBootstrapped(context);
+        }
+    }
+
+    private static boolean hasAsset(Context context, String path) {
+        try {
+            String[] entries = context.getAssets().list(path);
+            return entries != null;
+        } catch (IOException exception) {
+            try {
+                InputStream input = context.getAssets().open(path);
+                input.close();
+                return true;
+            } catch (IOException ignored) {
+                return false;
+            }
+        }
+    }
+
+    private static void installPrebuiltPrefix(Context context) throws IOException {
+        File home = RuntimePaths.home(context);
+        File staging = new File(home, "usr-staging");
+        File prefix = prefix(context);
+        AppLog.appendLine(AppLog.SYSTEM, "prefix: prebuilt install starting");
+        try {
+            deleteTree(staging);
+            if (!staging.mkdirs()) {
+                throw new IOException("cannot create staging " + staging.getAbsolutePath());
+            }
+            InputStream raw = context.getAssets().open(PREFIX_ZIP_ASSET);
+            java.util.List<String[]> links = new java.util.ArrayList<String[]>();
+            try {
+                java.util.zip.ZipInputStream zip =
+                        new java.util.zip.ZipInputStream(new java.io.BufferedInputStream(raw));
+                try {
+                    java.util.zip.ZipEntry entry;
+                    byte[] buffer = new byte[8192];
+                    while ((entry = zip.getNextEntry()) != null) {
+                        String name = entry.getName();
+                        if ("SYMLINKS.txt".equals(name)) {
+                            java.io.BufferedReader reader = new java.io.BufferedReader(
+                                    new InputStreamReader(zip, "UTF-8"));
+                            String line;
+                            while ((line = reader.readLine()) != null) {
+                                int arrow = line.indexOf("<-");
+                                if (arrow > 0) {
+                                    links.add(new String[] {
+                                            line.substring(0, arrow), line.substring(arrow + 2)});
+                                }
+                            }
+                            continue;
+                        }
+                        File target = safeChild(staging, name);
+                        if (entry.isDirectory()) {
+                            if (!target.isDirectory() && !target.mkdirs()) {
+                                throw new IOException("cannot create " + target.getAbsolutePath());
+                            }
+                            continue;
+                        }
+                        File parent = target.getParentFile();
+                        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+                            throw new IOException("cannot create " + parent.getAbsolutePath());
+                        }
+                        FileOutputStream out = new FileOutputStream(target);
+                        try {
+                            int count;
+                            while ((count = zip.read(buffer)) != -1) {
+                                out.write(buffer, 0, count);
+                            }
+                            out.flush();
+                        } finally {
+                            out.close();
+                        }
+                        if (name.startsWith("bin/") || name.startsWith("libexec/")) {
+                            target.setExecutable(true, false);
+                        }
+                    }
+                } finally {
+                    zip.close();
+                }
+            } finally {
+                raw.close();
+            }
+            for (String[] link : links) {
+                File dest = safeChild(staging, link[1]);
+                File parent = dest.getParentFile();
+                if (parent != null && !parent.isDirectory()) {
+                    parent.mkdirs();
+                }
+                if (dest.exists() || isSymbolicLink(dest)) {
+                    dest.delete();
+                }
+                try {
+                    Os.symlink(link[0], dest.getAbsolutePath());
+                } catch (ErrnoException exception) {
+                    throw new IOException("cannot create symlink " + dest.getAbsolutePath()
+                            + ": " + exception.getMessage());
+                }
+            }
+            if (!new File(staging, "bin/bash").isFile()) {
+                throw new IOException("prebuilt prefix missing bin/bash");
+            }
+            writeText(new File(staging, VERSION_FILE), String.valueOf(RUNTIME_VERSION));
+            deleteTree(prefix);
+            if (!staging.renameTo(prefix)) {
+                throw new IOException("cannot move staging prefix into place");
+            }
+            AppLog.appendLine(AppLog.SYSTEM, "prefix: prebuilt install complete");
+        } catch (IOException exception) {
+            AppLog.appendLine(AppLog.SYSTEM, "prefix: install failed: " + exception.getMessage());
+            deleteTree(staging);
+            throw exception;
+        }
+    }
+
+    private static File safeChild(File root, String relative) throws IOException {
+        String cleaned = relative.replace('\\', '/');
+        while (cleaned.startsWith("./")) {
+            cleaned = cleaned.substring(2);
+        }
+        if (cleaned.startsWith("/") || cleaned.contains("..")) {
+            throw new IOException("unsafe zip entry: " + relative);
+        }
+        return new File(root, cleaned);
+    }
+
+    private static void deleteTree(File file) {
+        if (file == null || !file.exists() && !isSymbolicLink(file)) {
+            return;
+        }
+        if (file.isDirectory() && !isSymbolicLink(file)) {
+            File[] children = file.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    deleteTree(child);
+                }
+            }
+        }
+        file.delete();
+    }
+
+    private static void runSecondStage(Context context) throws IOException {
+        File lock = new File(prefix(context), "var/lib/bpm/.second-stage.done");
+        if (lock.isFile()) {
+            return;
+        }
+        lock.getParentFile().mkdirs();
+        File hooks = new File(prefix(context), "lib/bpm/postinst.d");
+        File[] scripts = hooks.isDirectory() ? hooks.listFiles() : null;
+        if (scripts != null) {
+            java.util.Arrays.sort(scripts);
+            for (File script : scripts) {
+                if (!script.isFile()) {
+                    continue;
+                }
+                AppLog.appendLine(AppLog.SYSTEM, "prefix: postinst " + script.getName());
+                ProcessBuilder builder = new ProcessBuilder(
+                        "/system/bin/sh", script.getAbsolutePath());
+                builder.environment().putAll(RuntimePaths.environmentMap(context));
+                builder.redirectErrorStream(true);
+                Process process = builder.start();
+                final StringBuilder output = new StringBuilder();
+                final Process running = process;
+                Thread reader = new Thread(new Runnable() {
+                    public void run() {
+                        BufferedReader input = null;
+                        try {
+                            input = new BufferedReader(
+                                    new InputStreamReader(running.getInputStream(), "UTF-8"));
+                            String line;
+                            while ((line = input.readLine()) != null) {
+                                output.append(line).append('\n');
+                            }
+                        } catch (IOException ignored) {
+                        } finally {
+                            if (input != null) {
+                                try {
+                                    input.close();
+                                } catch (IOException ignored) {
+                                }
+                            }
+                        }
+                    }
+                }, "bionicshell-second-stage");
+                reader.start();
+                boolean finished;
+                try {
+                    finished = process.waitFor(60, TimeUnit.SECONDS);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("second stage interrupted");
+                }
+                if (!finished) {
+                    process.destroy();
+                    throw new IOException("second stage timed out: " + script.getName());
+                }
+                try {
+                    reader.join(2000L);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                }
+                if (process.exitValue() != 0) {
+                    throw new IOException("second stage failed (" + script.getName()
+                            + "): " + output.toString().trim());
+                }
+            }
+        }
+        writeText(lock, String.valueOf(System.currentTimeMillis()) + "\n");
+        AppLog.appendLine(AppLog.SYSTEM, "prefix: second stage complete");
     }
 
     private static void ensureBootstrapped(Context context) throws IOException {
@@ -218,10 +437,9 @@ public final class RuntimeBootstrap {
         writeText(new File(bin(context), "bpm"),
                 "#!/system/bin/sh\nexec \"" + nativeDir + "/liblauncher.so\" bionic \""
                         + prefix + "/bin/bash\" \"" + prefix + "/lib/bpm/bpm.sh\" \"$@\"\n");
-        writeText(new File(bin(context), "bootstrap"),
-                "#!/system/bin/sh\nexport BIONICSHELL_NATIVE=\"" + nativeDir
-                        + "\"\nexec /system/bin/sh \"" + prefix
-                        + "/lib/bpm/bootstrap.sh\" \"$@\"\n");
+        // `bootstrap` manual-install command retired with the prebuilt
+        // prefix (Task 4): first run is automatic; remove stale wrapper.
+        new File(bin(context), "bootstrap").delete();
         writeText(new File(prefix, "etc/bpm/native-dir"), nativeDir + "\n");
         File zstd = new File(bin(context), "zstd");
         String zstdTarget = nativeDir + "/libzstd.so";

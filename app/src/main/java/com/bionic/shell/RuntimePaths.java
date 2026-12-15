@@ -91,7 +91,7 @@ public final class RuntimePaths {
                 "PREFIX=" + prefix,
                 "TMPDIR=" + tmp(context).getAbsolutePath(),
                 "BIONIC_ROOT=" + root,
-                "PATH=/system/bin:" + prefix + "/bin",
+                "PATH=" + prefix + "/bin:/system/bin",
                 "SHELL=/system/bin/sh",
                 "TERM=xterm-256color",
                 "LANG=C.UTF-8",
@@ -135,8 +135,8 @@ public final class RuntimePaths {
                 + "alias sd='cd \"$HOME/sdcard\" 2>/dev/null || cd /sdcard'\n"
                 + "alias sdl='ls -al /sdcard'\n"
                  + "alias sdc='cd \"$BIONIC_ROOT\"'\n"
-                 + "alias bpm='/system/bin/sh \"$PREFIX/bin/bpm\"'\n"
-                 + "alias bootstrap='/system/bin/sh \"$PREFIX/bin/bootstrap\"'\n"
+                  + "alias bpm='/system/bin/sh \"$PREFIX/bin/bpm\"'\n"
+                  + "command-not-found() { echo \"bionicshell: $1: not found (try: bpm search $1)\" >&2; return 127; }\n"
                  + "binrun() { name=$1; shift; exec \"" + nativeDir
                  + "/liblauncher.so\" bionic \"$PREFIX"
                  + "/bin/$name\" \"$@\"; }\n"

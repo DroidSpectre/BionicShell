@@ -121,11 +121,34 @@ public final class RegressionSelfTest {
             }
             File bootBash = new File(RuntimeBootstrap.bin(context), "bash");
             File bootBpm = new File(RuntimeBootstrap.bin(context), "bpm");
+            File bootGit = new File(RuntimeBootstrap.bin(context), "git");
+            File bootTmux = new File(RuntimeBootstrap.bin(context), "tmux");
+            File bootTar = new File(RuntimeBootstrap.bin(context), "tar");
             if (bootBash.isFile() && bootBpm.isFile()) {
-                pass(report, "bootstrap", "bash+bpm present after ensure");
+                pass(report, "prefix-ready", "bash+bpm present after ensure"
+                        + " git=" + bootGit.isFile() + " tmux=" + bootTmux.isFile()
+                        + " tar=" + bootTar.isFile());
             } else {
-                fail(counters, report, "bootstrap",
+                fail(counters, report, "prefix-ready",
                         "bash present=" + bootBash.isFile() + " bpm present=" + bootBpm.isFile());
+            }
+            File dbFile = new File(RuntimeBootstrap.prefix(context), "var/lib/bpm/db.json");
+            int dbCount = -1;
+            if (dbFile.isFile()) {
+                try {
+                    String dbText = new String(
+                            java.nio.file.Files.readAllBytes(dbFile.toPath()), "UTF-8");
+                    org.json.JSONObject db = new org.json.JSONObject(dbText);
+                    org.json.JSONObject pkgs = db.optJSONObject("packages");
+                    dbCount = pkgs == null ? 0 : pkgs.length();
+                } catch (Exception ignored) {
+                    dbCount = -2;
+                }
+            }
+            if (dbCount > 0) {
+                pass(report, "prefix-db", dbCount + " packages registered");
+            } else {
+                fail(counters, report, "prefix-db", "db packages=" + dbCount);
             }
 
             serverCheck(context, report, counters);
