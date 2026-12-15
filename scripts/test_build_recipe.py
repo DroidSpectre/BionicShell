@@ -234,6 +234,16 @@ class BuildRecipeTest(unittest.TestCase):
         self._assert_package(repo, "gawk", "5.3.1-r1", "bin/gawk",
                              "share/licenses/gawk/COPYING")
 
+    def test_openssl_dev_recipe_builds_package(self):
+        repo = self.base / "repo"
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "openssl-dev" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        manifest = self._assert_package(
+            repo, "openssl-dev", "3.5.9-r1", "include/openssl/ssl.h",
+            "share/licenses/openssl-dev/LICENSE.txt")
+        self.assertIn("include/openssl/configuration.h", manifest["files"])
+
     def test_missing_recipe_is_rejected(self):
         with self.assertRaises(build_recipe.RecipeError):
             self.run_recipe(self.base / "missing.sh", "--repo", self.base / "repo")

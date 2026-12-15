@@ -12,7 +12,7 @@ PKG_NEEDED=
 PKG_DEPENDS=
 PKG_PROVIDES=ca-certificates
 PKG_CONFLICTS=
-PKG_SOURCE_URL=https://curl.se/ca/cacert.pem
+PKG_SOURCE_URL=https://curl.se/ca/cacert-2026-11-05.pem
 PKG_SOURCE_SHA256=427c064216761a1e72a8b30f0d954d08cb6e4435a82091fb865afd20c8497285
 
 stage() {
