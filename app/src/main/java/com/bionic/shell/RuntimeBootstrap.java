@@ -217,6 +217,7 @@ public final class RuntimeBootstrap {
                 throw new IOException("cannot move staging prefix into place");
             }
             AppLog.appendLine(AppLog.SYSTEM, "prefix: prebuilt install complete");
+            probeInstalledPrefix(context);
         } catch (IOException exception) {
             AppLog.appendLine(AppLog.SYSTEM, "prefix: install failed: " + exception.getMessage());
             deleteTree(staging);
@@ -248,6 +249,100 @@ public final class RuntimeBootstrap {
             }
         }
         file.delete();
+    }
+
+    // Diagnostic probe (debug-then-fix): after a prebuilt install,
+    // record mode bits, link targets, and a real exec attempt for the
+    // key binaries so a single device run distinguishes mode vs
+    // symlink vs SELinux/loader denial. Logs only; never fails install.
+    private static void probeInstalledPrefix(Context context) {
+        String[] probes = {"bin/bash", "bin/toybox", "bin/ls", "bin/git", "bin/printf"};
+        for (String rel : probes) {
+            File file = new File(prefix(context), rel);
+            StringBuilder line = new StringBuilder("prefix probe ").append(rel);
+            try {
+                android.system.StructStat stat = Os.stat(file.getAbsolutePath());
+                line.append(" mode=").append(Integer.toOctalString(stat.st_mode & 0777));
+                line.append(" size=").append(stat.st_size);
+            } catch (Exception exception) {
+                line.append(" statErr=").append(exception.getMessage());
+            }
+            String link = symlinkTarget(file);
+            if (link != null) {
+                line.append(" link->").append(link);
+                try {
+                    android.system.StructStat targetStat = Os.stat(file.getAbsolutePath());
+                    line.append(" targetMode=").append(
+                            Integer.toOctalString(targetStat.st_mode & 0777));
+                } catch (Exception ignored) {
+                }
+            }
+            line.append(" canExec=").append(file.canExecute());
+            AppLog.appendLine(AppLog.SYSTEM, line.toString());
+        }
+        try {
+            File ping = new File(prefix(context), "bin/bash");
+            ProcessBuilder builder = new ProcessBuilder(
+                    "/system/bin/sh", "-c", "exec \"$0\" --version", ping.getAbsolutePath());
+            builder.environment().putAll(RuntimePaths.environmentMap(context));
+            builder.redirectErrorStream(true);
+            Process process = builder.start();
+            final StringBuilder output = new StringBuilder();
+            final Process running = process;
+            Thread reader = new Thread(new Runnable() {
+                public void run() {
+                    BufferedReader input = null;
+                    try {
+                        input = new BufferedReader(
+                                new InputStreamReader(running.getInputStream(), "UTF-8"));
+                        String textLine;
+                        while ((textLine = input.readLine()) != null) {
+                            output.append(textLine).append('\n');
+                        }
+                    } catch (IOException ignored) {
+                    } finally {
+                        if (input != null) {
+                            try {
+                                input.close();
+                            } catch (IOException ignored) {
+                            }
+                        }
+                    }
+                }
+            }, "bionicshell-probe");
+            reader.start();
+            boolean finished = process.waitFor(10, TimeUnit.SECONDS);
+            try {
+                reader.join(2000L);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            if (!finished) {
+                process.destroy();
+                AppLog.appendLine(AppLog.SYSTEM, "prefix probe exec bash TIMEOUT");
+            } else {
+                String text = output.toString().trim();
+                if (text.length() > 200) {
+                    text = text.substring(0, 200);
+                }
+                AppLog.appendLine(AppLog.SYSTEM, "prefix probe exec bash exit="
+                        + process.exitValue() + " out=" + text.replace('\n', ' '));
+            }
+        } catch (Exception exception) {
+            AppLog.appendLine(AppLog.SYSTEM, "prefix probe exec bash threw: "
+                    + exception.getMessage());
+        }
+        try {
+            File binDir = bin(context);
+            android.system.StructStat binStat = Os.stat(binDir.getAbsolutePath());
+            AppLog.appendLine(AppLog.SYSTEM, "prefix probe bin dir mode="
+                    + Integer.toOctalString(binStat.st_mode & 0777));
+            android.system.StructStat prefixStat = Os.stat(prefix(context).getAbsolutePath());
+            AppLog.appendLine(AppLog.SYSTEM, "prefix probe usr dir mode="
+                    + Integer.toOctalString(prefixStat.st_mode & 0777));
+        } catch (Exception exception) {
+            AppLog.appendLine(AppLog.SYSTEM, "prefix probe dirs threw: " + exception.getMessage());
+        }
     }
 
     private static void repairExecBits(Context context) {

@@ -99,6 +99,11 @@ public final class LogActivity extends Activity {
                 copyCurrent();
             }
         }));
+        actions.addView(button("Save", new View.OnClickListener() {
+            public void onClick(View view) {
+                saveCurrent();
+            }
+        }));
         actions.addView(button("Clear", new View.OnClickListener() {
             public void onClick(View view) {
                 confirmClear();
@@ -190,6 +195,48 @@ public final class LogActivity extends Activity {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    private void saveCurrent() {
+        String text = AppLog.read(mChannel);
+        if (text.length() == 0) {
+            Toast.makeText(this, "No " + AppLog.name(mChannel) + " log entries to save",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        java.io.File dir = null;
+        try {
+            if (SharedStorage.isAvailable(this)) {
+                dir = SharedStorage.logs(this);
+            }
+        } catch (Exception ignored) {
+        }
+        if (dir == null) {
+            dir = RuntimePaths.logs(this);
+        }
+        if (dir == null || (!dir.isDirectory() && !dir.mkdirs())) {
+            Toast.makeText(this, "Cannot create logs directory", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",
+                java.util.Locale.US).format(new java.util.Date());
+        java.io.File file = new java.io.File(dir,
+                "bionicshell-" + AppLog.name(mChannel).toLowerCase() + "-" + stamp + ".txt");
+        try {
+            java.io.FileOutputStream out = new java.io.FileOutputStream(file);
+            try {
+                out.write(text.getBytes("UTF-8"));
+                out.flush();
+            } finally {
+                out.close();
+            }
+            AppLog.appendLine(AppLog.SYSTEM, "logs: saved " + AppLog.name(mChannel)
+                    + " log to " + file.getAbsolutePath());
+            Toast.makeText(this, "Saved " + file.getName(), Toast.LENGTH_LONG).show();
+        } catch (java.io.IOException exception) {
+            Toast.makeText(this, "Save failed: " + exception.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private void shareReport() {
