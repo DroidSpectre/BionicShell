@@ -160,6 +160,80 @@ class BuildRecipeTest(unittest.TestCase):
         # libarchive owns tar.
         self.assertNotIn("bin/tar", manifest["files"])
 
+    def test_gzip_recipe_builds_package(self):
+        repo = self.base / "repo"
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "gzip" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        self._assert_package(repo, "gzip", "1.14-r1", "bin/gzip",
+                             "share/licenses/gzip/COPYING")
+
+    def test_xz_recipe_builds_package(self):
+        repo = self.base / "repo"
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "xz" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        self._assert_package(repo, "xz", "5.8.1-r1", "bin/xz",
+                             "share/licenses/xz/COPYING")
+
+    def test_bzip2_recipe_builds_package(self):
+        repo = self.base / "repo"
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "bzip2" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        self._assert_package(repo, "bzip2", "1.0.8-r1", "bin/bzip2",
+                             "share/licenses/bzip2/LICENSE")
+
+    @unittest.skip("findutils deferred: bionic timezone_t/mktime_z are API-35-only; "
+                   "gnulib typedef collides. Toybox find/xargs cover Tier 1 (see recipe).")
+    def test_findutils_recipe_builds_package(self):
+        repo = self.base / "repo"
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "findutils" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        self._assert_package(repo, "findutils", "4.10.0-r1", "bin/find",
+                             "share/licenses/findutils/COPYING")
+
+    def test_diffutils_recipe_builds_package(self):
+        repo = self.base / "repo"
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "diffutils" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        self._assert_package(repo, "diffutils", "3.12-r1", "bin/diff",
+                             "share/licenses/diffutils/COPYING")
+
+    def test_patch_recipe_builds_package(self):
+        repo = self.base / "repo"
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "patch" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        self._assert_package(repo, "patch", "2.8-r1", "bin/patch",
+                             "share/licenses/patch/COPYING")
+
+    def test_ed_recipe_builds_package(self):
+        repo = self.base / "repo"
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "ed" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        self._assert_package(repo, "ed", "1.22-r1", "bin/ed",
+                             "share/licenses/ed/COPYING")
+
+    def test_dash_recipe_builds_package(self):
+        repo = self.base / "repo"
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "dash" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        self._assert_package(repo, "dash", "0.5.12-r1", "bin/dash",
+                             "share/licenses/dash/COPYING")
+
+    def test_gawk_recipe_builds_package(self):
+        repo = self.base / "repo"
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "gawk" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        self._assert_package(repo, "gawk", "5.3.1-r1", "bin/gawk",
+                             "share/licenses/gawk/COPYING")
+
     def test_missing_recipe_is_rejected(self):
         with self.assertRaises(build_recipe.RecipeError):
             self.run_recipe(self.base / "missing.sh", "--repo", self.base / "repo")
