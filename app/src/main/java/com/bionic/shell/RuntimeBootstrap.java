@@ -17,7 +17,7 @@ import java.io.Writer;
 import java.util.concurrent.TimeUnit;
 
 public final class RuntimeBootstrap {
-    private static final int RUNTIME_VERSION = 16;
+    private static final int RUNTIME_VERSION = 17;
     private static final String VERSION_FILE = ".runtime-version";
     private static final String PREFIX_ZIP_ASSET = "bootstrap/prefix.zip";
 
@@ -161,22 +161,28 @@ public final class RuntimeBootstrap {
                         }
                         if (name.startsWith("bin/") || name.startsWith("libexec/")) {
                             // ZipInputStream drops unix modes; extracted
-                            // files land 0600/0644. setExecutable alone
-                            // silently no-ops on some Android FS setups,
-                            // so verify and fall back to Os.chmod.
-                            target.setExecutable(true, false);
-                            if (!target.canExecute()) {
-                                try {
-                                    Os.chmod(target.getAbsolutePath(), 0700);
-                                } catch (ErrnoException chmodError) {
-                                    throw new IOException("cannot chmod "
-                                            + target.getAbsolutePath() + ": "
-                                            + chmodError.getMessage());
-                                }
+                            // files land 0600/0644. File.canExecute() is
+                            // unreliable here (reported true while exec
+                            // still denied), so chmod unconditionally
+                            // and verify the actual mode bits.
+                            try {
+                                Os.chmod(target.getAbsolutePath(), 0700);
+                            } catch (ErrnoException chmodError) {
+                                throw new IOException("cannot chmod "
+                                        + target.getAbsolutePath() + ": "
+                                        + chmodError.getMessage());
                             }
-                            if (!target.canExecute()) {
-                                throw new IOException("extracted file not executable: "
-                                        + target.getAbsolutePath());
+                            int mode;
+                            try {
+                                mode = Os.stat(target.getAbsolutePath()).st_mode;
+                            } catch (ErrnoException statError) {
+                                throw new IOException("cannot stat "
+                                        + target.getAbsolutePath() + ": " + statError.getMessage());
+                            }
+                            if ((mode & 0100) == 0) {
+                                throw new IOException("extracted file lacks exec bit: "
+                                        + target.getAbsolutePath()
+                                        + " mode=" + Integer.toOctalString(mode));
                             }
                         }
                     }
@@ -256,7 +262,8 @@ public final class RuntimeBootstrap {
                 continue;
             }
             try {
-                if (!entry.canExecute()) {
+                int mode = Os.stat(entry.getAbsolutePath()).st_mode;
+                if ((mode & 0100) == 0) {
                     Os.chmod(entry.getAbsolutePath(), 0700);
                     fixed++;
                 }
