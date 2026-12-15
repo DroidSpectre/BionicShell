@@ -17,7 +17,7 @@ import java.io.Writer;
 import java.util.concurrent.TimeUnit;
 
 public final class RuntimeBootstrap {
-    private static final int RUNTIME_VERSION = 15;
+    private static final int RUNTIME_VERSION = 16;
     private static final String VERSION_FILE = ".runtime-version";
     private static final String PREFIX_ZIP_ASSET = "bootstrap/prefix.zip";
 
@@ -41,6 +41,11 @@ public final class RuntimeBootstrap {
                 && new File(prefix, "var/lib/bpm/db.json").isFile();
         if (!prefixReady && hasAsset(context, PREFIX_ZIP_ASSET)) {
             installPrebuiltPrefix(context);
+        } else if (hasAsset(context, PREFIX_ZIP_ASSET)) {
+            // Repair sweep: an upgrade over a prefix extracted by a
+            // buggy build keeps its (marker-valid) files but exec bits
+            // may be missing. Errors are logged; terminal still opens.
+            repairExecBits(context);
         }
         File[] dirs = new File[] {
                 prefix,
@@ -237,6 +242,32 @@ public final class RuntimeBootstrap {
             }
         }
         file.delete();
+    }
+
+    private static void repairExecBits(Context context) {
+        File binDir = bin(context);
+        File[] entries = binDir.listFiles();
+        if (entries == null) {
+            return;
+        }
+        int fixed = 0;
+        for (File entry : entries) {
+            if (entry.isDirectory()) {
+                continue;
+            }
+            try {
+                if (!entry.canExecute()) {
+                    Os.chmod(entry.getAbsolutePath(), 0700);
+                    fixed++;
+                }
+            } catch (Exception exception) {
+                AppLog.appendLine(AppLog.SYSTEM, "prefix: chmod repair skipped "
+                        + entry.getName() + ": " + exception.getMessage());
+            }
+        }
+        if (fixed > 0) {
+            AppLog.appendLine(AppLog.SYSTEM, "prefix: repaired exec bits on " + fixed + " files");
+        }
     }
 
     private static void runSecondStage(Context context) throws IOException {
