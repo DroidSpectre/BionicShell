@@ -7,6 +7,7 @@ import android.system.Os;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -17,7 +18,7 @@ import java.io.Writer;
 import java.util.concurrent.TimeUnit;
 
 public final class RuntimeBootstrap {
-    private static final int RUNTIME_VERSION = 18;
+    private static final int RUNTIME_VERSION = 19;
     private static final String VERSION_FILE = ".runtime-version";
     private static final String PREFIX_ZIP_ASSET = "bootstrap/prefix.zip";
 
@@ -83,6 +84,9 @@ public final class RuntimeBootstrap {
             writeText(version, String.valueOf(RUNTIME_VERSION));
         }
         writeWrappers(context);
+        if (hasAsset(context, PREFIX_ZIP_ASSET)) {
+            wrapBinariesForLauncher(context);
+        }
         if (hasAsset(context, PREFIX_ZIP_ASSET)) {
             runSecondStage(context);
         } else {
@@ -217,6 +221,7 @@ public final class RuntimeBootstrap {
                 throw new IOException("cannot move staging prefix into place");
             }
             AppLog.appendLine(AppLog.SYSTEM, "prefix: prebuilt install complete");
+            wrapBinariesForLauncher(context);
             probeInstalledPrefix(context);
         } catch (IOException exception) {
             AppLog.appendLine(AppLog.SYSTEM, "prefix: install failed: " + exception.getMessage());
@@ -438,6 +443,129 @@ public final class RuntimeBootstrap {
             AppLog.appendLine(AppLog.SYSTEM, "prefix probe exec " + label + " threw: "
                     + exception.getClass().getSimpleName() + ": " + exception.getMessage());
         }
+    }
+
+    // Android SELinux/W^X denies direct execve of binaries in app
+    // files/ (error 13, verified by probe: direct=T, shellcopy=T,
+    // launcher works). So every payload binary in bin/ moves to
+    // libexec/ (verbatim, symlinks preserved for argv0 dispatch) and
+    // bin/<name> becomes a tiny sh wrapper exec'ing the launcher,
+    // which lives in nativeLibraryDir where exec is allowed.
+    // Wrapper-owned names (writeWrappers) are skipped. Idempotent via
+    // the .launcher-wrapped marker; re-wrapping a wrapper is a no-op
+    // because libexec/<name> already exists.
+    private static final String[] WRAPPER_OWNED = {
+            "bionic", "glibc", "musl", "shim", "script", "bpm",
+            "hello-bionic", "hello-glibc", "hello-musl",
+            "exec-bionic", "exec-glibc", "exec-musl",
+            "dns-glibc", "dns-musl", "matrix-glibc",
+            "runtime-test", "regression-test", "zstd",
+    };
+
+    private static boolean isWrapperOwned(String name) {
+        for (String owned : WRAPPER_OWNED) {
+            if (owned.equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void wrapBinariesForLauncher(Context context) throws IOException {
+        File prefix = prefix(context);
+        File marker = new File(prefix, "var/lib/bpm/.launcher-wrapped");
+        File binDir = bin(context);
+        File libexec = new File(prefix, "libexec");
+        if (!libexec.isDirectory() && !libexec.mkdirs()) {
+            throw new IOException("cannot create " + libexec.getAbsolutePath());
+        }
+        String nativeDir = context.getApplicationInfo().nativeLibraryDir;
+        String launcher = nativeDir + "/liblauncher.so";
+        File[] entries = binDir.listFiles();
+        if (entries == null) {
+            return;
+        }
+        int wrapped = 0;
+        for (File entry : entries) {
+            String name = entry.getName();
+            if (isWrapperOwned(name) || entry.isDirectory()) {
+                continue;
+            }
+            File real = new File(libexec, name);
+            if (real.exists() || isSymbolicLink(real)) {
+                continue; // already wrapped in a previous run
+            }
+            boolean isLink = isSymbolicLink(entry);
+            String linkTarget = isLink ? symlinkTarget(entry) : null;
+            // Move/copy the real entry into libexec verbatim.
+            if (isLink) {
+                try {
+                    Os.symlink(linkTarget, real.getAbsolutePath());
+                } catch (ErrnoException exception) {
+                    throw new IOException("cannot link " + real.getAbsolutePath()
+                            + ": " + exception.getMessage());
+                }
+            } else {
+                copyFileBytes(entry, real);
+            }
+            boolean elf = isElfFile(real);
+            entry.delete();
+            String script;
+            if (elf) {
+                script = "#!/system/bin/sh\nexec \"" + launcher + "\" bionic \""
+                        + real.getAbsolutePath() + "\" \"$@\"\n";
+            } else {
+                script = "#!/system/bin/sh\nexec /system/bin/sh \""
+                        + real.getAbsolutePath() + "\" \"$@\"\n";
+            }
+            writeText(entry, script);
+            wrapped++;
+        }
+        if (wrapped > 0) {
+            AppLog.appendLine(AppLog.SYSTEM,
+                    "prefix: wrapped " + wrapped + " binaries via launcher");
+        }
+        if (!marker.isFile()) {
+            marker.getParentFile().mkdirs();
+            writeText(marker, "wrapped\n");
+        }
+    }
+
+    private static boolean isElfFile(File file) {
+        try {
+            java.io.FileInputStream input = new java.io.FileInputStream(file);
+            try {
+                byte[] magic = new byte[4];
+                if (input.read(magic) < 4) {
+                    return false;
+                }
+                return magic[0] == 0x7f && magic[1] == 'E' && magic[2] == 'L' && magic[3] == 'F';
+            } finally {
+                input.close();
+            }
+        } catch (IOException exception) {
+            return false;
+        }
+    }
+
+    private static void copyFileBytes(File from, File to) throws IOException {
+        InputStream input = new FileInputStream(from);
+        FileOutputStream output = new FileOutputStream(to);
+        try {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                output.write(buffer, 0, count);
+            }
+            output.flush();
+        } finally {
+            try {
+                input.close();
+            } finally {
+                output.close();
+            }
+        }
+        to.setExecutable(true, false);
     }
 
     private static void repairExecBits(Context context) {
