@@ -38,6 +38,16 @@ ECJ_JAR = TOOLCHAIN / "lib" / "ecj-3.40.0.jar"
 JUNIT_JAR = TOOLCHAIN / "lib" / "junit-4.13.2.jar"
 HAMCREST_JAR = TOOLCHAIN / "lib" / "hamcrest-core-1.3.jar"
 
+# Tier 0+1 bundled roots (dependency-closed by generate_prefix.py).
+# Tier 2 (runtimes/agents) is never bundled; it downloads via bpm.
+PREFIX_ROOTS = (
+    "bash", "bpm", "ca-certificates", "zlib", "openssl", "openssl-dev",
+    "curl", "jq", "libarchive", "toybox", "zstd",
+    "git", "openssh", "ncurses", "libevent", "tmux", "less", "nano",
+    "gzip", "xz", "bzip2", "diffutils", "patch", "ed", "dash", "gawk",
+)
+# findutils deferred (API-35 timezone_t collision; toybox find/xargs cover Tier 1).
+
 DEBUG_KEYSTORE = Path(os.environ.get("BIONIC_KEYSTORE", str(Path.home() / ".android" / "com-bionic-shell-debug.keystore")))
 DEBUG_ALIAS = os.environ.get("BIONIC_KEY_ALIAS", "androiddebugkey")
 DEBUG_KEY_PASS = os.environ.get("BIONIC_KEY_PASS", "android")
@@ -272,12 +282,16 @@ def build_apk():
 def source_files():
     excluded_parts = {".git", "build", "dist", "releases", "__pycache__", ".gradle", ".cxx",
                       "jniLibs", "proto_dev"}
+    # prefix.zip is a generated APK asset (regenerable via `build.py prefix`);
+    # do not duplicate ~30 MB into the source archive.
     for path in sorted(ROOT.rglob("*")):
         rel = path.relative_to(ROOT)
         if not path.is_file() or any(part in excluded_parts for part in rel.parts):
             if path.name != "libzstd.so" or "jniLibs" not in rel.parts:
                 continue
         if path.suffix in (".apk", ".dex", ".class", ".pyc"):
+            continue
+        if path.name == "prefix.zip":
             continue
         if path == ROOT / "BUILD.txt":
             continue
@@ -294,6 +308,50 @@ def build_source_archive(output):
                     (version_code, version_name, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())))
     log("source: %s (%d bytes)" % (output, output.stat().st_size))
     return output
+
+
+def build_prefix(pool_dir=None):
+    """Build Tier 0+1 .bpkg pool (if needed) then generate prefix.zip asset.
+
+    Pool reuse: existing .bpkg files under the pool dir are kept; missing
+    packages are built via build_recipe.py. Output:
+    app/src/main/assets/bootstrap/prefix.zip (+ .sha256 sidecar).
+    Signing key: $BIONIC_SIGN_KEY or ~/.config/bionicshell/... (never in repo).
+    """
+    sign_key = os.environ.get(
+        "BIONIC_SIGN_KEY",
+        str(Path.home() / ".config" / "bionicshell" / "bionicshell-2026-private.pem"))
+    pubkey = os.environ.get(
+        "BIONIC_PUBKEY",
+        str(Path.home() / ".config" / "bionicshell" / "bionicshell-2026-public.pem"))
+    if not Path(sign_key).is_file() or not Path(pubkey).is_file():
+        raise SystemExit("signing keypair missing (set BIONIC_SIGN_KEY/BIONIC_PUBKEY "
+                         "or keygen into ~/.config/bionicshell/)")
+    pool = Path(pool_dir) if pool_dir else (BUILD / "prefix-pool")
+    pool.mkdir(parents=True, exist_ok=True)
+    for name in PREFIX_ROOTS:
+        existing = sorted((pool / "pool" / name).glob("*.bpkg")) if (pool / "pool" / name).is_dir() else []
+        if existing:
+            continue
+        recipe = ROOT / "packages" / name / "recipe.sh"
+        if not recipe.is_file():
+            raise SystemExit("missing recipe for bundled package: %s" % name)
+        log("building bundled package %s" % name)
+        run([sys.executable, str(ROOT / "scripts" / "build_recipe.py"),
+             str(recipe), "--repo", str(pool)])
+    out_zip = APP / "src" / "main" / "assets" / "bootstrap" / "prefix.zip"
+    cmd = [sys.executable, str(ROOT / "scripts" / "generate_prefix.py"),
+           "--repo", str(pool), "--out", str(out_zip),
+           "--sign-key", sign_key, "--pubkey", pubkey,
+           "--channel", "stable", "--arch", "arm64-v8a", "--abi", "bionic"]
+    https_url = os.environ.get("BIONIC_HTTPS_REPO_URL")
+    if https_url:
+        cmd += ["--https-repo-url", https_url]
+    for name in PREFIX_ROOTS:
+        cmd += ["--root", name]
+    run(cmd)
+    log("prefix: %s (%d bytes)" % (out_zip, out_zip.stat().st_size))
+    return out_zip
 
 
 def archive_release(apk):
@@ -321,7 +379,7 @@ def archive_release(apk):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("command", nargs="?", default="apk",
-                        choices=["apk", "test", "check", "release", "clean", "info"])
+                        choices=["apk", "test", "check", "release", "clean", "info", "prefix"])
     parser.add_argument("tests", nargs="*")
     args = parser.parse_args()
     require_tools()
@@ -334,6 +392,9 @@ def main():
         code, name = read_version()
         print("versionCode=%d\nversionName=%s\napk=%s" % (code, name, DIST / ("BionicShell-v%s.apk" % name)))
         return
+    if args.command == "prefix":
+        build_prefix()
+        return
     if args.command == "test":
         reset_build()
         run([sys.executable, str(ROOT / "scripts" / "test_check_java6.py")], cwd=ROOT / "scripts")
@@ -342,6 +403,7 @@ def main():
         run([sys.executable, str(ROOT / "scripts" / "test_bpkg.py")], cwd=ROOT / "scripts")
         run([sys.executable, str(ROOT / "scripts" / "test_build_recipe.py")], cwd=ROOT / "scripts")
         run([sys.executable, str(ROOT / "scripts" / "test_publish_repo.py")], cwd=ROOT / "scripts")
+        run([sys.executable, str(ROOT / "scripts" / "test_generate_prefix.py")], cwd=ROOT / "scripts")
         run_tests(args.tests)
         return
     if args.command in ("apk", "check", "release"):
@@ -353,6 +415,7 @@ def main():
             run([sys.executable, str(ROOT / "scripts" / "test_bpkg.py")], cwd=ROOT / "scripts")
             run([sys.executable, str(ROOT / "scripts" / "test_build_recipe.py")], cwd=ROOT / "scripts")
             run([sys.executable, str(ROOT / "scripts" / "test_publish_repo.py")], cwd=ROOT / "scripts")
+            run([sys.executable, str(ROOT / "scripts" / "test_generate_prefix.py")], cwd=ROOT / "scripts")
             run([sys.executable, str(ROOT / "scripts" / "check_java6.py"),
                  str(APP / "src" / "main" / "java")])
             run_tests()

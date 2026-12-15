@@ -5,8 +5,10 @@ BPM_NAME="bpm"
 BPM_VERSION="0.1.0"
 BIP="${BPM_HOME:-${HOME:-/data/data/com.bionic.shell/files}/.bpm}"
 PREFIX="${BPM_PREFIX:-$HOME/usr}"
-CONFIG="${BIP}/config.json"
-DB="${BIP}/db.json"
+# Config + DB live inside the prefix (dpkg-style): a prebuilt prefix
+# can seed them truthfully, and they wipe/upgrade with the prefix.
+CONFIG="${PREFIX}/etc/bpm/config.json"
+DB="${PREFIX}/var/lib/bpm/db.json"
 CACHE="${BIP}/cache"
 TMP="${BIP}/tmp"
 BACKUP="${BIP}/backup"
@@ -72,7 +74,7 @@ bip_die() { echo "bpm: $*" >&2; exit 1; }
 bip_log() { echo "bpm: $*"; }
 
 bip_init() {
-  mkdir -p "$BIP" "$CACHE" "$TMP" "$BACKUP" "$TRUST"
+  mkdir -p "$BIP" "$CACHE" "$TMP" "$BACKUP" "$TRUST" "$(dirname "$CONFIG")" "$(dirname "$DB")"
   if [ ! -s "$CONFIG" ]; then
     local repo_url="$DEFAULT_REPO_URL"
     if [ ! -f "${DEFAULT_REPO_URL#file://}/stable/arm64-v8a/bionic/index.json" ]; then

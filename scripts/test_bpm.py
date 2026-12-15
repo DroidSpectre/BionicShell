@@ -136,8 +136,25 @@ class BpmTest(unittest.TestCase):
             }],
             "trust_keys": [str(self.pubkey)],
         }
-        (self.bpm_home / "config.json").write_text(json.dumps(config) + "\n")
+        config_path = self.prefix / "etc" / "bpm" / "config.json"
+        config_path.parent.mkdir(parents=True, exist_ok=True)
+        config_path.write_text(json.dumps(config) + "\n")
         self.env.setdefault("BIONICSHELL_NATIVE", "")
+
+    def test_preseeded_db_survives_init(self):
+        # Prebuilt prefix ships var/lib/bpm/db.json under $PREFIX.
+        # bip_init must preserve it (never clobber with an empty DB).
+        db_path = self.prefix / "var" / "lib" / "bpm" / "db.json"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        seeded = {"format": 1, "packages": {"bash": {"version": "5.3-r1", "abi": "bionic",
+                    "arch": "arm64-v8a", "sha256": "0" * 64, "payload_sha256": "1" * 64,
+                    "license": "GPL-3.0-or-later", "installed_at": "1970-01-01T00:00:00Z",
+                    "files": ["bin/bash"], "depends": [], "provides": ["bash"],
+                    "conflicts": []}}}
+        db_path.write_text(json.dumps(seeded))
+        lst = self.run_bpm("list")
+        self.assertEqual(lst.stdout.split(), ["bash"])
+        self.assertEqual(json.loads(db_path.read_text()), seeded)
 
     def test_version_and_help(self):
         result = self.run_bpm("version")
