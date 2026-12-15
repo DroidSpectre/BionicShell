@@ -97,6 +97,12 @@ public final class RuntimePaths {
                 "LANG=C.UTF-8",
                 "GLIBC_TUNABLES=glibc.pthread.rseq=0",
                 "LD_LIBRARY_PATH=" + nativeDir + ":" + prefix + "/lib",
+                // SELinux/W^X denies direct execve of files/ binaries
+                // (error 13, probe-verified): preload the exec shim so
+                // shell children route prefix execs via linker64.
+                "LD_PRELOAD=" + nativeDir + "/libbexec.so",
+                "BIONICSHELL_EXEC_SHIM=1",
+                "BIONICSHELL_ABI=bionic",
                 "BIONICSHELL_PREFIX=" + prefix,
                 "BIONICSHELL_NATIVE=" + nativeDir,
                 "BIONICSHELL_LAUNCHER=" + nativeDir + "/liblauncher.so",

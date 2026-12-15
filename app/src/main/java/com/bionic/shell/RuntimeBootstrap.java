@@ -18,7 +18,7 @@ import java.io.Writer;
 import java.util.concurrent.TimeUnit;
 
 public final class RuntimeBootstrap {
-    private static final int RUNTIME_VERSION = 19;
+    private static final int RUNTIME_VERSION = 20;
     private static final String VERSION_FILE = ".runtime-version";
     private static final String PREFIX_ZIP_ASSET = "bootstrap/prefix.zip";
 
@@ -84,9 +84,6 @@ public final class RuntimeBootstrap {
             writeText(version, String.valueOf(RUNTIME_VERSION));
         }
         writeWrappers(context);
-        if (hasAsset(context, PREFIX_ZIP_ASSET)) {
-            wrapBinariesForLauncher(context);
-        }
         if (hasAsset(context, PREFIX_ZIP_ASSET)) {
             runSecondStage(context);
         } else {
@@ -221,7 +218,6 @@ public final class RuntimeBootstrap {
                 throw new IOException("cannot move staging prefix into place");
             }
             AppLog.appendLine(AppLog.SYSTEM, "prefix: prebuilt install complete");
-            wrapBinariesForLauncher(context);
             probeInstalledPrefix(context);
         } catch (IOException exception) {
             AppLog.appendLine(AppLog.SYSTEM, "prefix: install failed: " + exception.getMessage());
@@ -370,6 +366,10 @@ public final class RuntimeBootstrap {
         // (2) Via our launcher (liblauncher.so bionic <bash> --version).
         probeExec("launcher", new String[] {
                 nativeDir + "/liblauncher.so", "bionic", bashPath, "--version"});
+        // (2b) Via preloaded exec shim (the terminal fix path): a shell
+        // with LD_PRELOAD execs the prefix binary directly.
+        probeExecWithEnv(context, "preload", new String[] {"/system/bin/sh", "-c",
+                "exec \"$0\" --version", bashPath});
         // (3) Shell-copied file: if a copy made by /system/bin/sh execs
         // but the Java-extracted original does not, the creator/mode
         // path is implicated; if both fail, mount/SELinux is.
@@ -390,6 +390,68 @@ public final class RuntimeBootstrap {
         } catch (Exception exception) {
             AppLog.appendLine(AppLog.SYSTEM, "prefix probe shellcopy threw: "
                     + exception.getMessage());
+        }
+    }
+
+    private static void probeExecWithEnv(Context context, String label, String[] argv) {
+        try {
+            ProcessBuilder builder = new ProcessBuilder(argv);
+            builder.environment().putAll(RuntimePaths.environmentMap(context));
+            builder.redirectErrorStream(true);
+            runProbeProcess(label, builder);
+        } catch (Exception exception) {
+            AppLog.appendLine(AppLog.SYSTEM, "prefix probe exec " + label + " threw: "
+                    + exception.getMessage());
+        }
+    }
+
+    private static void runProbeProcess(String label, ProcessBuilder builder) {
+        try {
+            Process process = builder.start();
+            final StringBuilder output = new StringBuilder();
+            final Process running = process;
+            Thread reader = new Thread(new Runnable() {
+                public void run() {
+                    BufferedReader input = null;
+                    try {
+                        input = new BufferedReader(
+                                new InputStreamReader(running.getInputStream(), "UTF-8"));
+                        String textLine;
+                        while ((textLine = input.readLine()) != null) {
+                            output.append(textLine).append('\n');
+                        }
+                    } catch (IOException ignored) {
+                    } finally {
+                        if (input != null) {
+                            try {
+                                input.close();
+                            } catch (IOException ignored) {
+                            }
+                        }
+                    }
+                }
+            }, "bionicshell-probe3");
+            reader.start();
+            boolean finished = process.waitFor(10, TimeUnit.SECONDS);
+            try {
+                reader.join(2000L);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            if (!finished) {
+                process.destroy();
+                AppLog.appendLine(AppLog.SYSTEM, "prefix probe exec " + label + " TIMEOUT");
+                return;
+            }
+            String text = output.toString().trim();
+            if (text.length() > 240) {
+                text = text.substring(0, 240);
+            }
+            AppLog.appendLine(AppLog.SYSTEM, "prefix probe exec " + label + " exit="
+                    + process.exitValue() + " out=" + text.replace('\n', ' '));
+        } catch (Exception exception) {
+            AppLog.appendLine(AppLog.SYSTEM, "prefix probe exec " + label + " threw: "
+                    + exception.getClass().getSimpleName() + ": " + exception.getMessage());
         }
     }
 
