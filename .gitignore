@@ -34,3 +34,7 @@ release-signing.key
 
 # Isolated 13+ prototypes — local-only, never committed to mainline (see proto_dev/README.md)
 proto_dev/artifacts/
+
+# Generated prebuilt prefix (regenerable: python3 scripts/build.py prefix)
+app/src/main/assets/bootstrap/prefix.zip
+app/src/main/assets/bootstrap/prefix.zip.sha256
