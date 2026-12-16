@@ -48,7 +48,9 @@ public final class AppSettingsActivity extends Activity {
     private TextView mShared;
     private TextView mPackages;
     private Button mRegressionCheck;
+    private Button mFullDiagnostic;
     private boolean mRegressionRunning;
+    private boolean mFullRunning;
     private PermissionRow[] mRows = new PermissionRow[0];
 
     protected void onCreate(Bundle state) {
@@ -87,6 +89,41 @@ public final class AppSettingsActivity extends Activity {
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         startActivity(intent);
         finish();
+    }
+
+    private void runFullDiagnostic() {
+        if (mFullRunning) {
+            return;
+        }
+        mFullRunning = true;
+        if (mFullDiagnostic != null) {
+            mFullDiagnostic.setEnabled(false);
+            mFullDiagnostic.setText("Running full diagnostic...");
+        }
+        AppLog.appendLine(AppLog.SYSTEM, "full diagnostic requested");
+        new Thread(new Runnable() {
+            public void run() {
+                final String result = FullDiagnostic.run(AppSettingsActivity.this);
+                FullDiagnostic.saveReport(AppSettingsActivity.this, result);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        mFullRunning = false;
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
+                        if (mFullDiagnostic != null) {
+                            mFullDiagnostic.setEnabled(true);
+                            mFullDiagnostic.setText("Run full diagnostic");
+                        }
+                        new AlertDialog.Builder(AppSettingsActivity.this)
+                                .setTitle("Full diagnostic")
+                                .setMessage(result)
+                                .setPositiveButton("Close", null)
+                                .show();
+                    }
+                });
+            }
+        }, "bionicshell-full-diagnostic").start();
     }
 
     private void runRegressionCheck() {
@@ -180,7 +217,16 @@ public final class AppSettingsActivity extends Activity {
         content.addView(Ui.note(this, "Bionic, glibc, and musl launch through the packaged "
                 + "loaders. The runtime check runs the fixture matrix and DNS/exec shims. "
                 + "The regression check also starts and stops the server, sends one chat, "
-                + "and checks shell cleanup and the four-shell cap."));
+                + "and checks shell cleanup and the four-shell cap. Full diagnostic runs "
+                + "everything plus live version smokes for every bundled package and "
+                + "interactive launch/close of nano, less, and tmux."));
+        mFullDiagnostic = button("Run full diagnostic");
+        mFullDiagnostic.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View view) {
+                runFullDiagnostic();
+            }
+        });
+        content.addView(mFullDiagnostic);
         final Button runtimeCheck = button("Run runtime check");
         runtimeCheck.setOnClickListener(new View.OnClickListener() {
             public void onClick(View view) {
