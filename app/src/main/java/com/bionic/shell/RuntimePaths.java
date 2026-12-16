@@ -144,7 +144,7 @@ public final class RuntimePaths {
                  + "alias sdc='cd \"$BIONIC_ROOT\"'\n"
                   + "alias bpm='/system/bin/sh \"$PREFIX/bin/bpm\"'\n"
                   + "command-not-found() { echo \"bionicshell: $1: not found (try: bpm search $1)\" >&2; return 127; }\n"
-                 + "binrun() { name=$1; shift; exec \"" + nativeDir
+                  + "binrun() { name=$1; shift; \"" + nativeDir
                  + "/liblauncher.so\" bionic \"$PREFIX"
                  + "/bin/$name\" \"$@\"; }\n"
                  + "alias bash='binrun bash'\n"
