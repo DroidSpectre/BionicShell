@@ -308,7 +308,7 @@ def main():
                         JNI / "runtime" / "dns_lookup.c", "musl"),
         host_shared(gcc, "libbexec-glibc.so", JNI / "bexec.c",
                     "BIONICSHELL_GLIBC"),
-        host_shared(gcc, "libbexec-musl.so", JNI / "bexec.c",
+        host_shared(musl_cc, "libbexec-musl.so", JNI / "bexec.c",
                     "BIONICSHELL_MUSL"),
         host_shared(gcc, "libresolvefix-glibc.so", JNI / "resolvefix.c",
                     "BIONICSHELL_GLIBC"),
