@@ -52,7 +52,15 @@ static void set_common_environment(const char *abi) {
     setenv("BIONICSHELL_PREFIX", PREFIX, 1);
     setenv("BIONICSHELL_ABI", abi, 1);
     if (strcmp(abi, "glibc") == 0) {
+        char preload[PATH_MAX];
+        snprintf(preload, sizeof(preload), "%s/libbexec-glibc.so", NATIVE_DIR);
+        setenv("LD_PRELOAD", preload, 1);
         setenv("GLIBC_TUNABLES", "glibc.pthread.rseq=0", 1);
+    }
+    if (strcmp(abi, "musl") == 0) {
+        char preload[PATH_MAX];
+        snprintf(preload, sizeof(preload), "%s/libbexec-musl.so", NATIVE_DIR);
+        setenv("LD_PRELOAD", preload, 1);
     }
 }
 
