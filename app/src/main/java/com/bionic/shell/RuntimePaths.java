@@ -94,6 +94,9 @@ public final class RuntimePaths {
                 "PATH=" + prefix + "/bin:/system/bin",
                 "SHELL=/system/bin/sh",
                 "TERM=xterm-256color",
+                // ncurses was configured with build-host terminfo paths
+                // that do not exist on-device; point lookup at the prefix.
+                "TERMINFO=" + prefix + "/share/terminfo",
                 "LANG=C.UTF-8",
                 "GLIBC_TUNABLES=glibc.pthread.rseq=0",
                 "LD_LIBRARY_PATH=" + nativeDir + ":" + prefix + "/lib",
