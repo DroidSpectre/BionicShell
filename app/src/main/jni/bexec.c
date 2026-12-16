@@ -23,6 +23,28 @@ typedef int (*spawn_function)(pid_t *, const char *,
 static execve_function real_execve;
 static spawn_function real_spawn;
 
+// Env-gated dispatch journal for on-device diagnosis (Phase 2 probe).
+// Appends one line per intercepted exec to $BIONICSHELL_SHIM_LOG when
+// set; no-op otherwise. Format: route, path, errno-after.
+static void shim_log(const char *route, const char *path, int err) {
+    const char *logPath = getenv("BIONICSHELL_SHIM_LOG");
+    if (logPath == NULL || logPath[0] == '\0') {
+        return;
+    }
+    int fd = open(logPath, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        return;
+    }
+    char buf[1024];
+    int n = snprintf(buf, sizeof(buf), "pid=%d route=%s path=%s errno=%d\n",
+                     (int) getpid(), route ? route : "?", path ? path : "?", err);
+    if (n > 0) {
+        ssize_t ignored = write(fd, buf, (size_t) n < sizeof(buf) ? (size_t) n : sizeof(buf) - 1);
+        (void) ignored;
+    }
+    close(fd);
+}
+
 static void load_symbols(void) {
     if (real_execve == NULL) {
         real_execve = (execve_function) dlsym(RTLD_NEXT, "execve");
@@ -207,15 +229,23 @@ static int dispatch(const char *path, char *const argv[], char *const envp[]) {
         return -1;
     }
     if (!enabled() || !app_path(path) || blocked(path)) {
-        return real_execve(path, argv, envp);
+        int rc = real_execve(path, argv, envp);
+        shim_log("passthrough", path, errno);
+        return rc;
     }
     if (is_elf(path)) {
-        return direct_exec(path, argv, envp);
+        int rc = direct_exec(path, argv, envp);
+        shim_log("elf", path, errno);
+        return rc;
     }
     if (is_script(path)) {
-        return run_script(path, argv, envp);
+        int rc = run_script(path, argv, envp);
+        shim_log("script", path, errno);
+        return rc;
     }
-    return real_execve(path, argv, envp);
+    int rc = real_execve(path, argv, envp);
+    shim_log("other", path, errno);
+    return rc;
 }
 
 int execve(const char *path, char *const argv[], char *const envp[]) {
@@ -293,6 +323,7 @@ int posix_spawn(pid_t *pid, const char *path,
     if (child == 0) {
         close(error_pipe[0]);
         fcntl(error_pipe[1], F_SETFD, FD_CLOEXEC);
+        shim_log("spawn-child", path, 0);
         dispatch(path, argv, envp);
         int error = errno;
         write(error_pipe[1], &error, sizeof(error));
@@ -302,6 +333,7 @@ int posix_spawn(pid_t *pid, const char *path,
     int error = 0;
     ssize_t count = read(error_pipe[0], &error, sizeof(error));
     close(error_pipe[0]);
+    shim_log("spawn-parent", path, count == (ssize_t) sizeof(error) ? error : 0);
     if (count == (ssize_t) sizeof(error)) {
         waitpid(child, NULL, 0);
         return error;
