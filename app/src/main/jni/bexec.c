@@ -307,7 +307,9 @@ int posix_spawn(pid_t *pid, const char *path,
     }
     if (!enabled() || !app_path(path) || blocked(path)
             || file_actions != NULL || attrp != NULL) {
-        return real_spawn(pid, path, file_actions, attrp, argv, envp);
+        int rc = real_spawn(pid, path, file_actions, attrp, argv, envp);
+        shim_log("spawn-fallback", path, rc);
+        return rc;
     }
     int error_pipe[2];
     if (pipe(error_pipe) != 0) {
