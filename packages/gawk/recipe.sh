@@ -26,7 +26,7 @@ stage() {
     mkdir -p "$source_dir"
     tar -xJf "$archive" -C "$source_dir" --strip-components=1
     cd "$source_dir"
-    ./configure --prefix="$STAGE" --host=aarch64-linux-android --disable-nls \
+    ax_cv_check_cflags___no_pie=no ./configure --prefix="$STAGE" --host=aarch64-linux-android --disable-nls \
         --disable-profiling
     make -j"${JOBS:-2}"
     make install

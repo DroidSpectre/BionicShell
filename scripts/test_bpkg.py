@@ -195,19 +195,72 @@ class BpkgTest(unittest.TestCase):
                 offenders.append(str(path.relative_to(repo)))
         self.assertEqual([], offenders)
 
-    def fake_elf(self, align, with_interp):
-        data = bytearray(64 + 56)
+    def fake_elf(self, align, with_interp, interp=b"", e_type=3):
+        # Two phdrs when interp given: LOAD (align) + INTERP (string+NUL at 64+112).
+        has_seg = bool(interp)
+        phnum = 2 if has_seg else 1
+        data = bytearray(64 + 56 * phnum + (len(interp) + 1 if has_seg else 0))
         data[0:4] = b"\x7fELF"
         data[4] = 2
         data[5] = 1
         data[6] = 1
-        data[16:18] = (3).to_bytes(2, "little")
+        data[16:18] = e_type.to_bytes(2, "little")
         data[32:40] = (64).to_bytes(8, "little")
         data[54:56] = (56).to_bytes(2, "little")
-        data[56:58] = (1).to_bytes(2, "little")
-        data[64:68] = (3 if with_interp else 1).to_bytes(4, "little")
+        data[56:58] = phnum.to_bytes(2, "little")
+        data[64:68] = (3 if (with_interp or has_seg) else 1).to_bytes(4, "little")
         data[64 + 48:64 + 56] = align.to_bytes(8, "little")
+        if has_seg:
+            off = 64 + 112
+            data[64 + 56:64 + 60] = (3).to_bytes(4, "little")  # PT_INTERP
+            data[64 + 56 + 8:64 + 56 + 16] = off.to_bytes(8, "little")  # p_offset
+            data[64 + 56 + 32:64 + 56 + 40] = (len(interp) + 1).to_bytes(8, "little")  # p_filesz
+            data[off:off + len(interp)] = interp
         return bytes(data)
+
+    def build_with_bad_elf(self, elf_bytes):
+        (self.root / "bin" / "bad").write_bytes(elf_bytes)
+        os.chmod(self.root / "bin" / "bad", 0o755)
+        return self.run_cli(
+            "build", "--root", self.root, "--out", self.base / "bad.bpkg",
+            "--name", "hello", "--version", "1.0", "--license", "MIT",
+            "--license-file", "share/licenses/hello/LICENSE")
+
+    def test_check_elf_rejects_glibc_interp_for_bionic(self):
+        code, _, error = self.build_with_bad_elf(
+            self.fake_elf(16384, True, b"/lib/ld-linux-aarch64.so.1"))
+        self.assertEqual(1, code)
+        self.assertIn("interp", error)
+
+    def test_check_elf_rejects_et_exec(self):
+        code, _, error = self.build_with_bad_elf(
+            self.fake_elf(16384, True, b"/system/bin/linker64", e_type=2))
+        self.assertEqual(1, code)
+        self.assertIn("ET_EXEC", error)
+
+    def test_check_elf_accepts_bionic_pie(self):
+        elf = self.base / "elf"
+        elf.write_bytes(self.fake_elf(16384, True, b"/system/bin/linker64"))
+        os.chmod(elf, 0o755)
+        (self.root / "bin" / "good").write_bytes(elf.read_bytes())
+        os.chmod(self.root / "bin" / "good", 0o755)
+        code, _, error = self.run_cli(
+            "build", "--root", self.root, "--out", self.base / "good.bpkg",
+            "--name", "hello", "--version", "1.0", "--license", "MIT",
+            "--license-file", "share/licenses/hello/LICENSE")
+        self.assertEqual(0, code, error)
+
+    def test_check_elf_skips_shared(self):
+        elf = self.base / "elf"
+        elf.write_bytes(self.fake_elf(16384, True, b"/lib/ld-linux-aarch64.so.1", e_type=2))
+        os.chmod(elf, 0o755)
+        (self.root / "bin" / "libbad.so").write_bytes(elf.read_bytes())
+        os.chmod(self.root / "bin" / "libbad.so", 0o755)
+        code, _, error = self.run_cli(
+            "build", "--root", self.root, "--out", self.base / "shared.bpkg",
+            "--name", "hello", "--version", "1.0", "--license", "MIT",
+            "--license-file", "share/licenses/hello/LICENSE")
+        self.assertEqual(0, code, error)
 
 
 if __name__ == "__main__":

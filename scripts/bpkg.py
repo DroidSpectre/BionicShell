@@ -188,6 +188,7 @@ def elf_header(path):
                 return None
             if data[4] != 2 or data[5] != 1:
                 return None
+            e_type = int.from_bytes(data[16:18], "little")
             e_phoff = int.from_bytes(data[32:40], "little")
             e_phentsize = int.from_bytes(data[54:56], "little")
             e_phnum = int.from_bytes(data[56:58], "little")
@@ -196,6 +197,7 @@ def elf_header(path):
             handle.seek(e_phoff)
             aligns = []
             has_interp = False
+            interp = ""
             for _ in range(e_phnum):
                 header = handle.read(e_phentsize)
                 if len(header) < 56:
@@ -205,12 +207,20 @@ def elf_header(path):
                     aligns.append(int.from_bytes(header[48:56], "little"))
                 elif p_type == PT_INTERP:
                     has_interp = True
-            return aligns, has_interp
+                    p_offset = int.from_bytes(header[8:16], "little")
+                    p_filesz = int.from_bytes(header[32:40], "little")
+                    if p_filesz > 0:
+                        pos = handle.tell()
+                        handle.seek(p_offset)
+                        raw = handle.read(p_filesz)
+                        handle.seek(pos)
+                        interp = raw.split(b"\x00")[0].decode("utf-8", "replace")
+            return aligns, has_interp, interp, e_type
     except OSError as exception:
         fail("cannot read ELF %s: %s" % (path, exception))
 
 
-def check_elf(root, files, allow_static):
+def check_elf(root, files, allow_static, abi="bionic", expected_interp="/system/bin/linker64"):
     root = Path(root)
     for relative in files:
         path = root / relative
@@ -219,7 +229,7 @@ def check_elf(root, files, allow_static):
         info = elf_header(path)
         if info is None:
             continue
-        aligns, has_interp = info
+        aligns, has_interp, interp, e_type = info
         for align in aligns:
             if align < MIN_ALIGN or (align & (align - 1)) != 0:
                 fail("%s: PT_LOAD p_align=%d is not >= %d and a power of two"
@@ -229,6 +239,12 @@ def check_elf(root, files, allow_static):
         if executable and not shared and not has_interp and not allow_static:
             fail("%s: static executable rejected (use --allow-static for local tests)"
                  % relative)
+        if executable and not shared:
+            if e_type != 3:
+                fail("%s: ET_EXEC rejected (must be PIE)" % relative)
+            if abi == "bionic" and has_interp and interp != expected_interp:
+                fail("%s: interp %s != %s for abi bionic"
+                     % (relative, interp, expected_interp))
 
 
 def name_list(value, label):
@@ -342,7 +358,8 @@ def verify_package(path, allow_static=False, check_elf_files=True):
             fail("%s: license file is missing: %s"
                  % (path, manifest["license_file"]))
         if check_elf_files:
-            check_elf(extracted, manifest["files"], allow_static)
+            check_elf(extracted, manifest["files"], allow_static,
+                      abi=manifest["abi"], expected_interp=manifest["interp"])
     return manifest
 
 
@@ -412,11 +429,12 @@ def cmd_build(args):
     normalized_relpath(license_file, "license_file")
     if license_file not in files:
         fail("license file is missing from staging root: %s" % license_file)
-    if not args.no_check_elf:
-        check_elf(root, files, args.allow_static)
     interp = args.interp
     if interp is None:
         interp = "/system/bin/linker64" if args.abi == "bionic" else ""
+    if not args.no_check_elf:
+        check_elf(root, files, args.allow_static, abi=args.abi,
+                  expected_interp=interp)
     rpath = args.rpath
     if rpath is None:
         rpath = "$ORIGIN/../lib" if args.abi != "bionic" else ""

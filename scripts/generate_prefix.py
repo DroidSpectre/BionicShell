@@ -64,7 +64,7 @@ def load_pool(repo):
         fail("repository pool is missing: %s" % pool)
     packages = {}
     for path in sorted(pool.rglob("*.bpkg")):
-        manifest = bpkg.verify_package(path, check_elf_files=False)
+        manifest = bpkg.verify_package(path, check_elf_files=True)
         name = manifest["name"]
         if name in packages:
             fail("duplicate package in pool: %s" % name)

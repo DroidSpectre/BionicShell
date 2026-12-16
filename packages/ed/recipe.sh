@@ -26,7 +26,7 @@ stage() {
     mkdir -p "$source_dir"
     tar -I lzip -xf "$archive" -C "$source_dir" --strip-components=1
     cd "$source_dir"
-    ./configure --prefix="$STAGE" --host=aarch64-linux-android
+    ./configure --prefix="$STAGE" --host=aarch64-linux-android CC="$CC" LDFLAGS="-Wl,-z,max-page-size=16384"
     make -j"${JOBS:-2}"
     make install
     rm -rf "$STAGE/share/man" "$STAGE/share/info" "$STAGE/share/doc"
