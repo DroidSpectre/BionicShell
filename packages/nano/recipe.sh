@@ -42,7 +42,10 @@ stage() {
     cd "$source_dir"
     export CPPFLAGS="-I$deps/ncurses/root/include -I$deps/ncurses/root/include/ncursesw $CPPFLAGS"
     export LDFLAGS="-L$deps/ncurses/root/lib -Wl,-rpath-link,$deps/ncurses/root/lib $LDFLAGS"
-    ./configure --prefix="$STAGE" --host=aarch64-linux-android \
+    # Cross guess says bionic realpath does not work; gnulib then
+    # substitutes its own realpath which calls faccessat(AT_EACCESS)
+    # -> seccomp SIGSYS on device at interactive startup. Preset yes.
+    gl_cv_func_realpath_works=yes ./configure --prefix="$STAGE" --host=aarch64-linux-android \
         --enable-utf8 --disable-nls --disable-speller
     make -j"${JOBS:-2}"
     make install
