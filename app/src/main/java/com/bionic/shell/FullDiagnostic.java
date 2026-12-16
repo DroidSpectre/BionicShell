@@ -198,7 +198,7 @@ public final class FullDiagnostic {
 
     private static final String[][] VERSION_COMMANDS = {
             {"bash", "bash --version"},
-            {"bpm", "bpm --version"},
+            {"bpm", "bpm version"},
             {"git", "git --version"},
             {"tmux", "tmux -V"},
             {"nano", "nano --version"},
@@ -213,7 +213,7 @@ public final class FullDiagnostic {
             {"diffutils", "diff --version"},
             {"patch", "patch --version"},
             {"ed", "ed --version"},
-            {"dash", "dash --version"},
+            {"dash", "dash -c 'echo dash-ok'"},
             {"gawk", "gawk --version"},
             {"libarchive", "bsdtar --version"},
             {"toybox", "toybox --version"},
@@ -251,14 +251,11 @@ public final class FullDiagnostic {
                     }
                     continue;
                 }
-                if (out.contains(marker + "=0") || out.contains(marker + "=127")) {
-                    // 127 only acceptable for help-style commands; most must be 0.
-                    boolean zero = out.contains(marker + "=0");
-                    if (zero) {
-                        pass(report, "app-" + name, firstLine(out));
-                    } else {
-                        fail(counters, report, "app-" + name, "exit 127: " + firstLine(out));
-                    }
+                String code = parseMarkerCode(out, marker);
+                if ("0".equals(code)) {
+                    pass(report, "app-" + name, firstLine(out));
+                } else if (code != null) {
+                    fail(counters, report, "app-" + name, "exit " + code + ": " + firstLine(out));
                 } else {
                     fail(counters, report, "app-" + name, "unexpected: " + firstLine(out));
                 }
@@ -383,6 +380,30 @@ public final class FullDiagnostic {
         synchronized (terminal.getBufferLock()) {
             return terminal.getBuffer().copyAll();
         }
+    }
+
+    private static String parseMarkerCode(String out, String marker) {
+        if (out == null || marker == null) {
+            return null;
+        }
+        String prefix = marker + "=";
+        int idx = out.lastIndexOf(prefix);
+        if (idx < 0) {
+            return null;
+        }
+        int start = idx + prefix.length();
+        int end = start;
+        while (end < out.length()) {
+            char c = out.charAt(end);
+            if (c < '0' || c > '9') {
+                break;
+            }
+            end++;
+        }
+        if (end == start) {
+            return null;
+        }
+        return out.substring(start, end);
     }
 
     private static String firstLine(String text) {
