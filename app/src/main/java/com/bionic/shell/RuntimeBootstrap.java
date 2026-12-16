@@ -642,7 +642,9 @@ public final class RuntimeBootstrap {
                 continue;
             }
             try {
-                int mode = Os.stat(entry.getAbsolutePath()).st_mode;
+                int mode = isSymbolicLink(entry)
+                        ? Os.lstat(entry.getAbsolutePath()).st_mode
+                        : Os.stat(entry.getAbsolutePath()).st_mode;
                 if ((mode & 0100) == 0) {
                     Os.chmod(entry.getAbsolutePath(), 0700);
                     fixed++;
@@ -892,7 +894,9 @@ public final class RuntimeBootstrap {
             }
             try {
                 Os.symlink(zstdTarget, zstd.getAbsolutePath());
-            } catch (ErrnoException ignored) {
+            } catch (ErrnoException e) {
+                AppLog.appendLine(AppLog.SYSTEM,
+                        "prefix: zstd symlink failed: " + e.getMessage());
             }
         }
         writeText(new File(bin(context), "script"),

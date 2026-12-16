@@ -106,7 +106,9 @@ public final class RuntimePaths {
                 "LD_PRELOAD=" + nativeDir + "/libbexec.so",
                 "BIONICSHELL_EXEC_SHIM=1",
                 "BIONICSHELL_ABI=bionic",
-                "BIONICSHELL_SHIM_LOG=" + new File(logs(context), "shim.log").getAbsolutePath(),
+                // Native open() on the FUSE cabinet path fails silently
+                // (fd<0); journal to app-private logs instead.
+                "BIONICSHELL_SHIM_LOG=" + new File(legacyLogs(context), "shim.log").getAbsolutePath(),
                 "BIONICSHELL_PREFIX=" + prefix,
                 "BIONICSHELL_NATIVE=" + nativeDir,
                 "BIONICSHELL_LAUNCHER=" + nativeDir + "/liblauncher.so",
