@@ -183,5 +183,23 @@ class GeneratePrefixTest(unittest.TestCase):
                 self.assertTrue(b.read(member), member)
 
 
+    def test_regular_file_wins_over_colliding_symlink(self):
+        # toybox-style applet symlink bin/diff must not shadow the real
+        # diff file staged later in closure order.
+        self.build_pkg("toybox", links=(("diff", "toybox"), ("sed", "toybox")))
+        self.build_pkg("diff")
+        result, out_zip = self.generate(["toybox", "diff"])
+        self.assertEqual(0, result.returncode, result.stderr)
+        with zipfile.ZipFile(out_zip) as zf:
+            import stat as _stat
+            info = zf.getinfo("bin/diff")
+            self.assertTrue(_stat.S_ISREG((info.external_attr >> 16) & 0xFFFF),
+                            "bin/diff must be a regular file")
+            self.assertIn(b"fixture-diff", zf.read("bin/diff"))
+            content = zf.read("SYMLINKS.txt").decode()
+        self.assertNotIn("bin/diff", content)
+        self.assertIn("bin/sed", content)
+
+
 if __name__ == "__main__":
     unittest.main()

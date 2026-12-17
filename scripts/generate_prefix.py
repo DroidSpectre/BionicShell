@@ -185,12 +185,27 @@ def generate(repo, roots, out_zip, sign_key, pubkey, channel, arch, abi,
 
         db_packages = {}
         bundled_repo = staging / "etc" / "bpm" / "repo"
+        file_owner = {}  # rel path -> package name (regular files only)
         for name in order:
             bpkg_path, manifest = packages[name]
             dest = staging
             files, links = extract_payload(bpkg_path, dest)
+            link_set = {rel for rel, _ in links}
+            for rel in files:
+                if rel not in link_set:
+                    file_owner[rel] = name
             for link_rel, target in links:
+                # Regular files win over symlinks at the same path,
+                # regardless of closure order (e.g. toybox applet
+                # symlink bin/diff must not shadow diffutils' file).
+                if link_rel in file_owner:
+                    continue
                 all_symlinks[link_rel] = target
+            # A regular file extracted later evicts an earlier symlink
+            # record (and any stale symlink on disk under that path).
+            for rel in list(all_symlinks):
+                if rel in file_owner:
+                    del all_symlinks[rel]
             # Copy the .bpkg itself into the bundled repo subset.
             rel_file = Path("pool") / name / bpkg_path.name
             bundled_path = bundled_repo / rel_file
