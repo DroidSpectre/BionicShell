@@ -272,7 +272,13 @@ static int dispatch(const char *path, char *const argv[], char *const envp[]) {
         return -1;
     }
     if (!enabled() || !app_path(path) || blocked(path)) {
-        char **fixed = bionic_envp(envp);
+        // Only rewrite for genuine bionic targets (system shells/binaries
+        // exec'd from a glibc/musl process). Blocked paths (loaders,
+        // launcher, linker) must keep the per-ABI preload Task 1 set.
+        char **fixed = NULL;
+        if (!blocked(path)) {
+            fixed = bionic_envp(envp);
+        }
         int rc = real_execve(path, argv, fixed != NULL ? (char *const *) fixed : envp);
         int saved = errno;
         free(fixed);
@@ -354,7 +360,7 @@ int posix_spawn(pid_t *pid, const char *path,
     }
     if (!enabled() || !app_path(path) || blocked(path)
             || file_actions != NULL || attrp != NULL) {
-        char **fixed = bionic_envp(envp);
+        char **fixed = blocked(path) ? NULL : bionic_envp(envp);
         int rc = real_spawn(pid, path, file_actions, attrp, argv,
                             fixed != NULL ? (char *const *) fixed : envp);
         free(fixed);
