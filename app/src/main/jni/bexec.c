@@ -222,6 +222,49 @@ static int run_script(const char *target, char *const argv[], char *const envp[]
     return status;
 }
 
+// Cross-ABI preload hygiene: a glibc/musl-preloaded process exec'ing a
+// bionic target (e.g. system() -> /system/bin/sh) must not leak its
+// preload into the bionic loader. Returns a malloc'd envp copy with
+// LD_PRELOAD rewritten to the bionic shim, or NULL if no rewrite needed
+// (caller frees non-NULL / uses original envp on NULL).
+static char **bionic_envp(char *const envp[]) {
+    const char *abi = getenv("BIONICSHELL_ABI");
+    if (abi == NULL || (strcmp(abi, "glibc") != 0 && strcmp(abi, "musl") != 0)) {
+        return NULL;
+    }
+    const char *native = getenv("BIONICSHELL_NATIVE");
+    if (native == NULL || native[0] == '\0') {
+        return NULL;
+    }
+    size_t count = 0;
+    while (envp[count] != NULL) {
+        count++;
+    }
+    char **copy = (char **) calloc(count + 2, sizeof(char *));
+    if (copy == NULL) {
+        return NULL;
+    }
+    char preload[PATH_MAX];
+    snprintf(preload, sizeof(preload), "LD_PRELOAD=%s/libbexec.so", native);
+    size_t out = 0;
+    int replaced = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (strncmp(envp[i], "LD_PRELOAD=", 11) == 0) {
+            if (!replaced) {
+                copy[out++] = preload;
+                replaced = 1;
+            }
+        } else {
+            copy[out++] = envp[i];
+        }
+    }
+    if (!replaced) {
+        copy[out++] = preload;
+    }
+    copy[out] = NULL;
+    return copy;
+}
+
 static int dispatch(const char *path, char *const argv[], char *const envp[]) {
     load_symbols();
     if (real_execve == NULL) {
@@ -229,7 +272,11 @@ static int dispatch(const char *path, char *const argv[], char *const envp[]) {
         return -1;
     }
     if (!enabled() || !app_path(path) || blocked(path)) {
-        int rc = real_execve(path, argv, envp);
+        char **fixed = bionic_envp(envp);
+        int rc = real_execve(path, argv, fixed != NULL ? (char *const *) fixed : envp);
+        int saved = errno;
+        free(fixed);
+        errno = saved;
         shim_log("passthrough", path, errno);
         return rc;
     }
@@ -307,7 +354,10 @@ int posix_spawn(pid_t *pid, const char *path,
     }
     if (!enabled() || !app_path(path) || blocked(path)
             || file_actions != NULL || attrp != NULL) {
-        int rc = real_spawn(pid, path, file_actions, attrp, argv, envp);
+        char **fixed = bionic_envp(envp);
+        int rc = real_spawn(pid, path, file_actions, attrp, argv,
+                            fixed != NULL ? (char *const *) fixed : envp);
+        free(fixed);
         shim_log("spawn-fallback", path, rc);
         return rc;
     }
