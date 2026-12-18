@@ -280,7 +280,7 @@ public final class FullDiagnostic {
                 } else if (code != null) {
                     fail(counters, report, "app-" + name, "exit " + code + ": " + firstLine(out));
                 } else {
-                    fail(counters, report, "app-" + name, "unexpected: " + firstLine(out));
+                    fail(counters, report, "app-" + name, "unexpected: " + tailText(out));
                 }
                 if (!terminal.isRunning()) {
                     fail(counters, report, "pty-survive-" + name, "session died after command");
@@ -302,7 +302,7 @@ public final class FullDiagnostic {
                 } else if (out.contains(marker) && out.contains(fnMarker + "=0")) {
                     pass(report, name, firstLine(out));
                 } else {
-                    fail(counters, report, name, "unexpected: " + firstLine(out));
+                    fail(counters, report, name, "unexpected: " + tailText(out));
                 }
                 if (!terminal.isRunning()) {
                     fail(counters, report, "pty-survive-" + name, "session died");
@@ -456,6 +456,20 @@ public final class FullDiagnostic {
             return null;
         }
         return out.substring(start, end);
+    }
+
+    // Instrumentation: last 240 chars with newlines flattened, so a
+    // missed-marker failure shows whether the real result line was
+    // captured, cut by the length-offset delta, or never arrived.
+    private static String tailText(String text) {
+        if (text == null) {
+            return "";
+        }
+        String t = text.replace('\n', ' ').replace('\r', ' ').trim();
+        if (t.length() > 240) {
+            t = t.substring(t.length() - 240);
+        }
+        return shorten(t, 240);
     }
 
     private static String firstLine(String text) {
