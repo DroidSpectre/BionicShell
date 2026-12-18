@@ -314,5 +314,85 @@ class BpmTest(unittest.TestCase):
         self.assertFalse(journal.exists())
 
 
+    def _collision_repo(self):
+        """Signed repo with colliding pkgs: alpha and beta both ship bin/shared."""
+        base = self.home / "collision"
+        repo = base / "repo"
+        keys = base / "keys"
+        _run([sys.executable, str(BPKG), "keygen", "--out-dir", str(keys),
+              "--name", "collision-test", "--force"])
+        for pkg_name in ("alpha", "beta"):
+            stage = base / ("stage-" + pkg_name)
+            (stage / "bin").mkdir(parents=True, exist_ok=True)
+            (stage / "share" / "licenses" / pkg_name).mkdir(parents=True, exist_ok=True)
+            tool = stage / "bin" / "shared"
+            tool.write_text("#!/system/bin/sh\necho from-%s\n" % pkg_name)
+            tool.chmod(0o755)
+            (stage / "share" / "licenses" / pkg_name / "LICENSE").write_text("MIT\n")
+            out = base / "pool-out" / pkg_name / ("%s-1.0-r1-arm64-v8a-bionic.bpkg" % pkg_name)
+            _run([sys.executable, str(BPKG), "build", "--root", str(stage),
+                  "--out", str(out), "--name", pkg_name, "--version", "1.0-r1",
+                  "--abi", "bionic", "--license", "MIT",
+                  "--license-file", "share/licenses/%s/LICENSE" % pkg_name,
+                  "--no-check-elf", "--provides", pkg_name])
+            dest = repo / "pool" / pkg_name
+            dest.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(out, dest / out.name)
+        _run([sys.executable, str(BPKG), "index", "--repo", str(repo),
+              "--channel", "stable", "--arch", "arm64-v8a", "--abi", "bionic",
+              "--sign-key", str(keys / "collision-test-private.pem"), "--no-check-elf"])
+        return repo, keys / "collision-test-public.pem"
+
+    def test_file_conflict_hard_fails(self):
+        repo, pub = self._collision_repo()
+        self.env["BPM_PUBKEY"] = str(pub)
+        self.configure("file://" + str(repo))
+        self.run_bpm("update")
+        self.run_bpm("install", "alpha")
+        result = self.run_bpm("install", "beta", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("file conflict", result.stderr)
+        self.assertIn("bin/shared", result.stderr)
+        # alpha must remain intact and beta uninstalled
+        self.assertEqual(self.run_bpm("list").stdout.split(), ["alpha"])
+        self.assertIn("from-alpha", (self.prefix / "bin" / "shared").read_text())
+
+    def test_remove_refuses_shared_file(self):
+        # Seed DB claiming a shared file owned by two pkgs; removing one
+        # must not delete the file the other still lists.
+        db_path = self.prefix / "var" / "lib" / "bpm" / "db.json"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        shared = self.prefix / "bin" / "shared"
+        shared.parent.mkdir(parents=True, exist_ok=True)
+        shared.write_text("keep-me")
+        db = {"format": 1, "packages": {
+            "alpha": {"version": "1.0-r1", "abi": "bionic", "arch": "arm64-v8a",
+                      "sha256": "0" * 64, "payload_sha256": "1" * 64, "license": "MIT",
+                      "installed_at": "1970-01-01T00:00:00Z",
+                      "files": ["bin/shared"], "depends": [], "provides": ["alpha"],
+                      "conflicts": []},
+            "beta": {"version": "1.0-r1", "abi": "bionic", "arch": "arm64-v8a",
+                     "sha256": "0" * 64, "payload_sha256": "1" * 64, "license": "MIT",
+                     "installed_at": "1970-01-01T00:00:00Z",
+                     "files": ["bin/shared"], "depends": [], "provides": ["beta"],
+                     "conflicts": []}}}
+        db_path.write_text(json.dumps(db))
+        result = self.run_bpm("remove", "alpha", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("shared", result.stderr)
+        self.assertTrue(shared.is_file())
+
+    def test_clean_removes_cache(self):
+        self.run_bpm("version")
+        cache = self.bpm_home / "cache"
+        cache.mkdir(parents=True, exist_ok=True)
+        junk = cache / "junk-1.0-r1.bpkg"
+        junk.write_bytes(b"junk")
+        result = self.run_bpm("clean")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertFalse(junk.exists())
+        self.assertTrue(cache.is_dir())
+
+
 if __name__ == "__main__":
     unittest.main()

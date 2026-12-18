@@ -122,8 +122,9 @@ class PublishRepoTest(unittest.TestCase):
                 "BPM_PREFIX": str(home / "usr"),
                 "BPM_SHELL": shutil.which("sh") or "/bin/sh",
             })
-            # Seed bpm config pointing at the HTTP repo.
-            (home / ".bpm").mkdir(parents=True, exist_ok=True)
+            # Seed bpm config pointing at the HTTP repo. bip_init reads
+            # config from $PREFIX/etc/bpm/config.json (not BPM_HOME), so
+            # seed there too or it falls back to the sdcard bundle path.
             config = {
                 "format": 1, "default_repo": "bionicshell",
                 "repos": [{"name": "bionicshell",
@@ -131,7 +132,10 @@ class PublishRepoTest(unittest.TestCase):
                            "channel": "stable", "arch": "arm64-v8a", "abi": "bionic"}],
                 "trust_keys": [str(self.pub)],
             }
-            (home / ".bpm" / "config.json").write_text(json.dumps(config) + "\n")
+            for cfg in (home / ".bpm" / "config.json",
+                        home / "usr" / "etc" / "bpm" / "config.json"):
+                cfg.parent.mkdir(parents=True, exist_ok=True)
+                cfg.write_text(json.dumps(config) + "\n")
 
             def bpm(*args):
                 return subprocess.run(["bash", str(ROOT / "bpm.sh")] + list(args),

@@ -305,6 +305,26 @@ bip_package_conflicts() {
   return 0
 }
 
+bip_file_conflicts() {
+  # Hard-fail if any incoming file is already owned by a DIFFERENT
+  # installed package in DB (dpkg/pacman semantics; backup alone hid
+  # silent overwrites). $1 = incoming name, $2 = files list string.
+  local name="$1" files_list="$2" f owner
+  [ -f "$DB" ] || return 0
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    owner=$(jq -r --arg f "$f" --arg n "$name" '
+      .packages | to_entries[]
+      | select(.key != $n)
+      | select(((.value.files // []) | index($f)) != null)
+      | .key' "$DB" | head -n 1)
+    if [ -n "$owner" ]; then
+      bip_die "file conflict: $f owned by $owner (refusing to overwrite)"
+    fi
+  done <<< "$files_list"
+  return 0
+}
+
 bip_resolve_provider() {
   local dep="$1"
   local direct provider
@@ -418,6 +438,8 @@ bip_install_one() {
     esac
   done <<< "$manifest_files_list"
 
+  bip_file_conflicts "$name" "$manifest_files_list"
+
   local backup_dir dest backup
   backup_dir="${BACKUP}/${name}/${version}"
   rm -rf "$backup_dir"
@@ -495,6 +517,18 @@ bip_remove() {
   done
   local file
   for file in $(jq -r --arg n "$name" '.packages[$n].files[]?' "$DB"); do
+    # Refuse to delete a path another installed package still lists.
+    local other
+    other=$(jq -r --arg f "$file" --arg n "$name" '
+      .packages | to_entries[]
+      | select(.key != $n)
+      | select(((.value.files // []) | index($f)) != null)
+      | .key' "$DB" | head -n 1)
+    if [ -n "$other" ]; then
+      rm -f "$LOCK"
+      trap - EXIT
+      bip_die "cannot remove $name: shared file $file also listed by $other"
+    fi
     rm -f "$PREFIX/$file"
   done
   jq --arg n "$name" 'del(.packages[$n])' "$DB" > "$DB.tmp"
@@ -608,6 +642,16 @@ bip_doctor() {
   echo "default repo: $DEFAULT_REPO_URL"
 }
 
+bip_clean() {
+  # Remove downloaded .bpkg cache (installed packages unaffected).
+  local n=0
+  if [ -d "$CACHE" ]; then
+    n=$(ls -1 "$CACHE" 2>/dev/null | wc -l | tr -d ' ')
+    rm -f "$CACHE"/*.bpkg
+  fi
+  echo "cache cleaned ($n files)"
+}
+
 bip_help() {
   cat <<'EOF'
 usage: bpm <command> [args]
@@ -622,6 +666,7 @@ commands:
   install <package>
   remove <package>
   upgrade <package>
+  clean
   repo add <name> <url>
   repo remove <name>
   repo list
@@ -646,6 +691,7 @@ case "$cmd" in
   install) bip_install "${1:-}" ;;
   remove) bip_remove "${1:-}" ;;
   upgrade) bip_upgrade "${1:-}" ;;
+  clean) bip_clean ;;
   verify) bip_verify ;;
   doctor) bip_doctor ;;
   repo)
