@@ -90,6 +90,10 @@ public final class RuntimePaths {
                 "HOME=" + home,
                 "PREFIX=" + prefix,
                 "TMPDIR=" + tmp(context).getAbsolutePath(),
+                // tmux ignores TMPDIR (TMUX_TMPDIR or /tmp); /tmp is
+                // unwritable for the app uid ("couldn't create directory
+                // /tmp/tmux-<uid>"), so point it at the app tmp dir.
+                "TMUX_TMPDIR=" + tmp(context).getAbsolutePath(),
                 "BIONIC_ROOT=" + root,
                 "PATH=" + prefix + "/bin:/system/bin",
                 "SHELL=/system/bin/sh",
