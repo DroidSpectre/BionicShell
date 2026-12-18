@@ -244,8 +244,12 @@ static char **bionic_envp(char *const envp[]) {
     if (copy == NULL) {
         return NULL;
     }
-    char preload[PATH_MAX];
-    snprintf(preload, sizeof(preload), "LD_PRELOAD=%s/libbexec.so", native);
+    char *preload = (char *) malloc(PATH_MAX);
+    if (preload == NULL) {
+        free(copy);
+        return NULL;
+    }
+    snprintf(preload, PATH_MAX, "LD_PRELOAD=%s/libbexec.so", native);
     size_t out = 0;
     int replaced = 0;
     for (size_t i = 0; i < count; i++) {
@@ -265,6 +269,20 @@ static char **bionic_envp(char *const envp[]) {
     return copy;
 }
 
+// Frees a bionic_envp() result (array + owned preload string).
+static void free_bionic_envp(char **copy) {
+    if (copy == NULL) {
+        return;
+    }
+    for (size_t i = 0; copy[i] != NULL; i++) {
+        if (strncmp(copy[i], "LD_PRELOAD=", 11) == 0) {
+            free(copy[i]);
+            break;
+        }
+    }
+    free(copy);
+}
+
 static int dispatch(const char *path, char *const argv[], char *const envp[]) {
     load_symbols();
     if (real_execve == NULL) {
@@ -281,7 +299,7 @@ static int dispatch(const char *path, char *const argv[], char *const envp[]) {
         }
         int rc = real_execve(path, argv, fixed != NULL ? (char *const *) fixed : envp);
         int saved = errno;
-        free(fixed);
+        free_bionic_envp(fixed);
         errno = saved;
         shim_log("passthrough", path, errno);
         return rc;
@@ -363,7 +381,7 @@ int posix_spawn(pid_t *pid, const char *path,
         char **fixed = blocked(path) ? NULL : bionic_envp(envp);
         int rc = real_spawn(pid, path, file_actions, attrp, argv,
                             fixed != NULL ? (char *const *) fixed : envp);
-        free(fixed);
+        free_bionic_envp(fixed);
         shim_log("spawn-fallback", path, rc);
         return rc;
     }
