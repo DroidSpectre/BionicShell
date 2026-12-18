@@ -75,7 +75,21 @@ static int do_system(void) {
         printf("system skipped: /system/bin/sh missing\n");
         return 0;
     }
+    // glibc system() execs via libc-internal execve, which bypasses the
+    // LD_PRELOAD shim intercept (proven on host glibc 2.36: preloaded
+    // execve logger never fires for system()/execlp/posix_spawn, only
+    // for direct execve). The bionic shell child would inherit the
+    // glibc preload and fail to link (libc.so.6 not found). Clear it
+    // for the duration of the call; this fixture runs one test per
+    // process, so save/restore is race-free here.
+    const char *saved_preload = getenv("LD_PRELOAD");
+    char *preload_copy = saved_preload != NULL ? strdup(saved_preload) : NULL;
+    unsetenv("LD_PRELOAD");
     int rc = system("/system/bin/echo matrix-system");
+    if (preload_copy != NULL) {
+        setenv("LD_PRELOAD", preload_copy, 1);
+        free(preload_copy);
+    }
     if (rc != 0) {
         fprintf(stderr, "system rc=%d\n", rc);
         return 1;
