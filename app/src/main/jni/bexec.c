@@ -428,3 +428,21 @@ int posix_spawnp(pid_t *pid, const char *file,
     }
     return posix_spawn(pid, path, file_actions, attrp, argv, envp);
 }
+
+// Android seccomp kills setfsuid(151)/setfsgid(152) with SIGSYS for
+// app processes. ncurses _nc_safe_open/fopen calls them around file
+// opens (drop fsuid to real uid, restore after). In this single-uid
+// app the fsuid already equals the real uid, so no-op interposers
+// preserving the previous-uid return value are semantically safe:
+// return getuid()/getgid() (the value a successful no-change call
+// would report) without issuing the syscall. Verified on-device via
+// LD_PRELOAD syscall logger (death between access->0 and open).
+int setfsuid(uid_t uid) {
+    (void) uid;
+    return (int) getuid();
+}
+
+int setfsgid(gid_t gid) {
+    (void) gid;
+    return (int) getgid();
+}
