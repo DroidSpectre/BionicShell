@@ -249,5 +249,49 @@ class BuildRecipeTest(unittest.TestCase):
             self.run_recipe(self.base / "missing.sh", "--repo", self.base / "repo")
 
 
+    def test_work_cache_reuses_archive(self):
+        # Offline protocol: with BIONIC_WORK_CACHE set, a second run must
+        # reuse the cached archive instead of re-downloading. Proven via
+        # a marker file dropped into WORK by the first run's recipe.
+        import os as _os
+        cache = self.base / "workcache"
+        env_save = dict(_os.environ)
+        _os.environ["BIONIC_WORK_CACHE"] = str(cache)
+        try:
+            recipe = self.base / "cache-recipe.sh"
+            recipe.write_text(
+                "PKG_NAME=cachetest\nPKG_VERSION=1.0\nPKG_REVISION=\n"
+                "PKG_ABI=bionic\nPKG_LICENSE=MIT\n"
+                "PKG_LICENSE_FILE=share/licenses/cachetest/LICENSE\n"
+                "PKG_MIN_API=26\nPKG_MIN_GLIBC=0\nPKG_INTERP=\nPKG_RPATH=\n"
+                "PKG_NEEDED=\nPKG_DEPENDS=\nPKG_PROVIDES=cachetest\n"
+                "PKG_CONFLICTS=\nPKG_SOURCE_URL=\nPKG_SOURCE_SHA256=\n"
+                "stage() {\n"
+                "  if [ ! -f \"$WORK/marker.txt\" ]; then\n"
+                "    echo first > \"$WORK/marker.txt\"\n"
+                "  else\n"
+                "    echo second > \"$WORK/marker.txt\"\n"
+                "  fi\n"
+                "  mkdir -p \"$STAGE/bin\" \"$STAGE/share/licenses/$PKG_NAME\"\n"
+                "  printf '#!/bin/sh\\necho cachetest\\n' > \"$STAGE/bin/cachetest\"\n"
+                "  chmod 755 \"$STAGE/bin/cachetest\"\n"
+                "  printf 'MIT\\n' > \"$STAGE/share/licenses/$PKG_NAME/LICENSE\"\n"
+                "}\n")
+            repo1 = self.base / "repo1"
+            code, _, error = self.run_recipe(recipe, "--repo", repo1)
+            self.assertEqual(0, code, error)
+            marker1 = list(cache.rglob("marker.txt"))
+            self.assertTrue(marker1, "WORK cache marker missing after run 1")
+            self.assertEqual("first", marker1[0].read_text().strip())
+            repo2 = self.base / "repo2"
+            code, _, error = self.run_recipe(recipe, "--repo", repo2)
+            self.assertEqual(0, code, error)
+            self.assertEqual("second", marker1[0].read_text().strip(),
+                             "second run did not reuse cached WORK")
+        finally:
+            _os.environ.clear()
+            _os.environ.update(env_save)
+
+
 if __name__ == "__main__":
     unittest.main()

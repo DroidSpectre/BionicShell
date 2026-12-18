@@ -45,8 +45,10 @@ PREFIX_ROOTS = (
     "curl", "jq", "libarchive", "toybox", "zstd",
     "git", "openssh", "ncurses", "libevent", "tmux", "less", "nano",
     "gzip", "xz", "bzip2", "diffutils", "patch", "ed", "dash", "gawk",
+    "findutils",
 )
-# findutils deferred (API-35 timezone_t collision; toybox find/xargs cover Tier 1).
+# findutils bundled since v0.12.27 (gnulib time_rz cast-patch; API-35
+# timezone symbols supplied by patched time_rz.c at API 26).
 
 DEBUG_KEYSTORE = Path(os.environ.get("BIONIC_KEYSTORE", str(Path.home() / ".android" / "com-bionic-shell-debug.keystore")))
 DEBUG_ALIAS = os.environ.get("BIONIC_KEY_ALIAS", "androiddebugkey")
@@ -327,7 +329,14 @@ def build_prefix(pool_dir=None):
     if not Path(sign_key).is_file() or not Path(pubkey).is_file():
         raise SystemExit("signing keypair missing (set BIONIC_SIGN_KEY/BIONIC_PUBKEY "
                          "or keygen into ~/.config/bionicshell/)")
-    pool = Path(pool_dir) if pool_dir else (BUILD / "prefix-pool")
+    # Pool lives OUTSIDE build/ by default so reset_build() (apk builds)
+    # cannot wipe the reuse cache; override with BIONIC_POOL_DIR.
+    if pool_dir:
+        pool = Path(pool_dir)
+    elif os.environ.get("BIONIC_POOL_DIR"):
+        pool = Path(os.environ["BIONIC_POOL_DIR"])
+    else:
+        pool = Path.home() / ".cache" / "bionicshell" / "prefix-pool"
     pool.mkdir(parents=True, exist_ok=True)
     for name in PREFIX_ROOTS:
         existing = sorted((pool / "pool" / name).glob("*.bpkg")) if (pool / "pool" / name).is_dir() else []

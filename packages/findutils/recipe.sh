@@ -26,13 +26,21 @@ stage() {
     mkdir -p "$source_dir"
     tar -xJf "$archive" -C "$source_dir" --strip-components=1
     cd "$source_dir"
-    # DEFERRED (systematic-debug 2026-12-14): bionic declares
-    # timezone_t/mktime_z only __INTRODUCED_IN(35) (absent at API 26),
-    # while gnulib's portable time_rz typedef collides with bionic's.
-    # Toybox `find`/`xargs` already cover Tier 1; revisit with a
-    # dedicated compat patch. Recipe kept for provenance; test skipped.
+    # Compat (2026-12-18): bionic declares timezone_t (header-present)
+    # but tzalloc/tzfree/mktime_z/localtime_rz only __INTRODUCED_IN(35)
+    # (absent at API 26 link). Keep HAVE_TIMEZONE_T=1 (typedef matches
+    # bionic) and force gnulib to compile its portable time_rz.c
+    # implementations by uncommenting the conditional append/object
+    # lines in the generated Makefile (exact pin: findutils 4.10.0).
     ./configure --prefix="$STAGE" --host=aarch64-linux-android --disable-nls \
         --disable-year2038
+    sed -i 's|^#am__append_102 =|am__append_102 =|' gl/lib/Makefile
+    sed -i 's|^#am__objects_102 =|am__objects_102 =|' gl/lib/Makefile
+    sed -i 's|^#\tlibgnulib_a-time_rz\.$(OBJEXT)|\tlibgnulib_a-time_rz.$(OBJEXT)|' gl/lib/Makefile
+    # time_rz.c dereferences timezone_t as gnulib's struct tm_zone*;
+    # bionic's timezone_t is opaque. Cast-patch the dereferences
+    # (exact pin 4.10.0; verified single-TU compile 2026-12-18).
+    patch -p1 < "$RECIPE_DIR/time_rz-bionic.patch"
     make -j"${JOBS:-2}"
     make install
     rm -rf "$STAGE/share/man" "$STAGE/share/info" "$STAGE/share/doc"

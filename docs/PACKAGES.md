@@ -75,3 +75,26 @@ python3 scripts/publish_repo.py --repo /path/to/repo --out /path/to/stage \
     --sign-key /path/to/private.pem --pubkey /path/to/public.pem
 # 3. Serve /path/to/stage over HTTPS; users: bpm repo add + bpm update.
 ```
+
+## Bundled catalog (v0.12.27)
+
+27 packages bundled in `prefix.zip` (Tier 0+1, first-launch offline Unix):
+bash, bpm, bzip2, ca-certificates, curl, dash, diffutils, ed, findutils,
+gawk, git, gzip, jq, less, libarchive, libevent, nano, ncurses, openssh,
+openssl, openssl-dev, patch, tmux, toybox, xz, zlib, zstd. `findutils`
+(GNU find/xargs) bundled since v0.12.27 via gnulib `time_rz` cast-patch
+(API-26 `timezone_t` compat); regular files win over applet symlinks.
+Not bundled: `unzip` (use `bsdtar`/`bsdunzip`), `lsof`, `dos2unix` (no
+recipes yet). Tier 2 (runtimes/agents/toolchains) downloads on demand.
+
+## Offline builds
+
+Recipe source archives are cached under `$BIONIC_WORK_CACHE/<pkg>/`
+(default unset = fresh temp WORK per run, legacy). Set
+`BIONIC_WORK_CACHE=$HOME/.cache/bionicshell/recipes` to reuse downloads
+across runs — second builds make zero network calls (verified with
+poisoned `curl`). The `.bpkg` pool defaults to
+`$HOME/.cache/bionicshell/prefix-pool` (`BIONIC_POOL_DIR` override),
+outside `build/`, so `reset_build()` cannot wipe reuse. Fully-offline
+cold build = pre-seed the cache tarballs once, then build with no
+network (archives SHA-256-verified by every recipe regardless of cache).

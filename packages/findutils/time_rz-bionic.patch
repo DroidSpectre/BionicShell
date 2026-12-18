@@ -1,0 +1,102 @@
+--- a/gl/lib/time_rz.c
++++ b/gl/lib/time_rz.c
+@@ -69,14 +69,14 @@
+   timezone_t tz = malloc (FLEXSIZEOF (struct tm_zone, abbrs, abbr_size));
+   if (tz)
+     {
+-      tz->next = NULL;
++      ((struct tm_zone *) tz)->next = NULL;
+ #if HAVE_TZNAME && !HAVE_STRUCT_TM_TM_ZONE
+-      tz->tzname_copy[0] = tz->tzname_copy[1] = NULL;
+-#endif
+-      tz->tz_is_set = !!name;
+-      tz->abbrs[0] = '\0';
++      ((struct tm_zone *) tz)->tzname_copy[0] = ((struct tm_zone *) tz)->tzname_copy[1] = NULL;
++#endif
++      ((struct tm_zone *) tz)->tz_is_set = !!name;
++      ((struct tm_zone *) tz)->abbrs[0] = '\0';
+       if (name)
+-        extend_abbrs (tz->abbrs, name, name_size);
++        extend_abbrs (((struct tm_zone *) tz)->abbrs, name, name_size);
+     }
+   return tz;
+ }
+@@ -114,31 +114,31 @@
+ 
+   if (*zone)
+     {
+-      zone_copy = tz->abbrs;
++      zone_copy = ((struct tm_zone *) tz)->abbrs;
+ 
+       while (strcmp (zone_copy, zone) != 0)
+         {
+-          if (! (*zone_copy || (zone_copy == tz->abbrs && tz->tz_is_set)))
++          if (! (*zone_copy || (zone_copy == ((struct tm_zone *) tz)->abbrs && ((struct tm_zone *) tz)->tz_is_set)))
+             {
+               idx_t zone_size = strlen (zone) + 1;
+-              if (zone_size < tz->abbrs + ABBR_SIZE_MIN - zone_copy)
++              if (zone_size < ((struct tm_zone *) tz)->abbrs + ABBR_SIZE_MIN - zone_copy)
+                 extend_abbrs (zone_copy, zone, zone_size);
+               else
+                 {
+-                  tz = tz->next = tzalloc (zone);
++                  tz = ((struct tm_zone *) tz)->next = tzalloc (zone);
+                   if (!tz)
+                     return false;
+-                  tz->tz_is_set = 0;
+-                  zone_copy = tz->abbrs;
++                  ((struct tm_zone *) tz)->tz_is_set = 0;
++                  zone_copy = ((struct tm_zone *) tz)->abbrs;
+                 }
+               break;
+             }
+ 
+           zone_copy += strlen (zone_copy) + 1;
+-          if (!*zone_copy && tz->next)
++          if (!*zone_copy && ((struct tm_zone *) tz)->next)
+             {
+-              tz = tz->next;
+-              zone_copy = tz->abbrs;
++              tz = ((struct tm_zone *) tz)->next;
++              zone_copy = ((struct tm_zone *) tz)->abbrs;
+             }
+         }
+     }
+@@ -148,7 +148,7 @@
+   tm->tm_zone = zone_copy;
+ # else
+   if (0 <= tzname_index)
+-    tz->tzname_copy[tzname_index] = zone_copy;
++    ((struct tm_zone *) tz)->tzname_copy[tzname_index] = zone_copy;
+ # endif
+ #endif
+ 
+@@ -162,7 +162,7 @@
+   if (tz != local_tz)
+     while (tz)
+       {
+-        timezone_t next = tz->next;
++        timezone_t next = ((struct tm_zone *) tz)->next;
+         free (tz);
+         tz = next;
+       }
+@@ -192,7 +192,7 @@
+ static bool
+ change_env (timezone_t tz)
+ {
+-  if (setenv_TZ (tz->tz_is_set ? tz->abbrs : NULL) != 0)
++  if (setenv_TZ (((struct tm_zone *) tz)->tz_is_set ? ((struct tm_zone *) tz)->abbrs : NULL) != 0)
+     return false;
+   tzset ();
+   return true;
+@@ -207,8 +207,8 @@
+ {
+   char *env_tz = getenv_TZ ();
+   if (env_tz
+-      ? tz->tz_is_set && strcmp (tz->abbrs, env_tz) == 0
+-      : !tz->tz_is_set)
++      ? ((struct tm_zone *) tz)->tz_is_set && strcmp (((struct tm_zone *) tz)->abbrs, env_tz) == 0
++      : !((struct tm_zone *) tz)->tz_is_set)
+     return local_tz;
+   else
+     {

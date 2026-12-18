@@ -165,9 +165,27 @@ def main(argv=None):
     repo = Path(args.repo).resolve()
     output_override = Path(args.out).resolve() if args.out else None
     sign_key = str(Path(args.sign_key).resolve()) if args.sign_key else None
-    work = Path(tempfile.mkdtemp(prefix="bionicshell-recipe-"))
-    stage = work / "stage"
-    stage.mkdir()
+    # Offline protocol: BIONIC_WORK_CACHE pins a stable per-package WORK
+    # root so downloaded archives persist across runs (recipes only
+    # read $WORK/<archive>). stage/ is recreated per run. Without it,
+    # WORK is a fresh tempdir (deleted after, legacy behavior).
+    cache_root = os.environ.get("BIONIC_WORK_CACHE", "")
+    if cache_root:
+        # Package dir name is known only after metadata read; use a
+        # recipe-derived slug here, refined below once metadata parsed.
+        slug = recipe.parent.name or recipe.stem
+        work = Path(cache_root) / slug
+        work.mkdir(parents=True, exist_ok=True)
+        stage = work / "stage"
+        if stage.exists():
+            shutil.rmtree(stage)
+        stage.mkdir()
+        _cached_work = True
+    else:
+        work = Path(tempfile.mkdtemp(prefix="bionicshell-recipe-"))
+        stage = work / "stage"
+        stage.mkdir()
+        _cached_work = False
     env = dict(os.environ)
     env.update({
         "ARCH": ARCH,
@@ -236,7 +254,7 @@ def main(argv=None):
         run(command, work, env)
         return 0
     finally:
-        if args.keep_work:
+        if args.keep_work or _cached_work:
             log("work kept at %s" % work)
         else:
             shutil.rmtree(work, ignore_errors=True)

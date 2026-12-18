@@ -18,7 +18,7 @@ import java.io.Writer;
 import java.util.concurrent.TimeUnit;
 
 public final class RuntimeBootstrap {
-    private static final int RUNTIME_VERSION = 22;
+    private static final int RUNTIME_VERSION = 23;
     private static final String VERSION_FILE = ".runtime-version";
     private static final String PREFIX_ZIP_ASSET = "bootstrap/prefix.zip";
 
