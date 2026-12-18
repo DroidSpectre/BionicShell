@@ -9,12 +9,12 @@ can run small LLMs fully on-device. This release is the pre-Debian base
 line — simpler and smaller; Debian/Vane features from later versions are
 intentionally not included here (see Status note).
 
-![Version](https://img.shields.io/badge/version-0.12.27-blue) ![License](https://img.shields.io/badge/license-Apache--2.0-green)
+![Version](https://img.shields.io/badge/version-0.12.28-blue) ![License](https://img.shields.io/badge/license-Apache--2.0-green)
 
-> **Current release:** [`v0.12.25`](https://github.com/DroidSpectre/BionicShell/releases/tag/v0.12.25)
-> — download `BionicShell-v0.12.25.apk` from Releases, verify with `SHA256SUMS`, then follow [Install](#install).
+> **Current release:** [`v0.12.25`](https://github.com/DroidSpectre/BionicShell/releases/tag/v0.12.25) (latest signed GitHub tag; newer exports in device Downloads `BionicShell/v0.12.x/`)
+> — verify with `SHA256SUMS`, then follow [Install](#install).
 
-Package: `com.bionic.shell` · Version: `0.12.27` (`versionCode=83`, loader restoration + package hardening arc; see Releases)
+Package: `com.bionic.shell` · Version: `0.12.28` (`versionCode=84`, loader restoration + package hardening + offline caches; see Releases)
 
 ## Why use it
 
@@ -25,7 +25,7 @@ Package: `com.bionic.shell` · Version: `0.12.27` (`versionCode=83`, loader rest
 
 ## Status
 
-- Version: **0.12.27** (`versionCode=83`) — first fully-green diagnostics since v0.12.4 (runtime 15/15, regression + full-diagnostic `RESULT=0`, device-verified 2026-12-17).
+- Version: **0.12.28** (`versionCode=84`) — first fully-green diagnostics since v0.12.4 (runtime 15/15, regression + full-diagnostic `RESULT=0`, device-verified 2026-12-17); offline WORK/pool caches + `findutils` bundled.
 - Download: GitHub Releases (latest signed tag `v0.12.25`; `v0.12.26+` exports in device Downloads `BionicShell/v0.12.x/` with `SHA256SUMS`).
 - Builds are Gradle-free ECJ/D8 (`scripts/build.py`); unit tests run on a portable JRE. APKs are debug-signed for manual install.
 - Works on arm64 Android 8+ devices; tested on current Samsung phones.

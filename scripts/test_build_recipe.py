@@ -267,6 +267,7 @@ class BuildRecipeTest(unittest.TestCase):
                 "PKG_NEEDED=\nPKG_DEPENDS=\nPKG_PROVIDES=cachetest\n"
                 "PKG_CONFLICTS=\nPKG_SOURCE_URL=\nPKG_SOURCE_SHA256=\n"
                 "stage() {\n"
+                "  mkdir -p \"$WORK/cachetest-src\" && echo built > \"$WORK/cachetest-src/built.txt\"\n"
                 "  if [ ! -f \"$WORK/marker.txt\" ]; then\n"
                 "    echo first > \"$WORK/marker.txt\"\n"
                 "  else\n"
@@ -288,6 +289,9 @@ class BuildRecipeTest(unittest.TestCase):
             self.assertEqual(0, code, error)
             self.assertEqual("second", marker1[0].read_text().strip(),
                              "second run did not reuse cached WORK")
+            # Per-run src trees pruned after cached builds (archives kept).
+            self.assertEqual([], list(cache.rglob("cachetest-src")),
+                             "stale *-src tree not pruned from cache")
         finally:
             _os.environ.clear()
             _os.environ.update(env_save)

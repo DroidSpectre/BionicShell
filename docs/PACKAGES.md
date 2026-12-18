@@ -89,11 +89,14 @@ recipes yet). Tier 2 (runtimes/agents/toolchains) downloads on demand.
 
 ## Offline builds
 
-Recipe source archives are cached under `$BIONIC_WORK_CACHE/<pkg>/`
-(default unset = fresh temp WORK per run, legacy). Set
-`BIONIC_WORK_CACHE=$HOME/.cache/bionicshell/recipes` to reuse downloads
-across runs — second builds make zero network calls (verified with
-poisoned `curl`). The `.bpkg` pool defaults to
+Recipe source archives are cached under `$BIONIC_WORK_CACHE/<slug>/`
+(slug = recipe dir name; ABI variants share the slug, `stage/` is
+recreated per run and `*-src` trees are pruned after cached builds —
+archives persist). Default unset = fresh temp WORK per run (legacy).
+Set `BIONIC_WORK_CACHE=$HOME/.cache/bionicshell/recipes` to reuse
+downloads across runs — second builds make zero network calls
+(verified with poisoned `curl`; prune behavior covered by
+`test_work_cache_reuses_archive`). The `.bpkg` pool defaults to
 `$HOME/.cache/bionicshell/prefix-pool` (`BIONIC_POOL_DIR` override),
 outside `build/`, so `reset_build()` cannot wipe reuse. Fully-offline
 cold build = pre-seed the cache tarballs once, then build with no

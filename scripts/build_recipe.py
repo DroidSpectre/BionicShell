@@ -166,13 +166,14 @@ def main(argv=None):
     output_override = Path(args.out).resolve() if args.out else None
     sign_key = str(Path(args.sign_key).resolve()) if args.sign_key else None
     # Offline protocol: BIONIC_WORK_CACHE pins a stable per-package WORK
-    # root so downloaded archives persist across runs (recipes only
-    # read $WORK/<archive>). stage/ is recreated per run. Without it,
-    # WORK is a fresh tempdir (deleted after, legacy behavior).
+    # root (slug = recipe dir name, e.g. packages/gzip -> "gzip";
+    # ABI variants share the slug) so downloaded archives persist
+    # across runs (recipes only read $WORK/<archive>). stage/ and
+    # *-src trees are recreated per run and pruned after cached builds
+    # (archives + markers kept). Without it, WORK is a fresh tempdir
+    # (deleted after, legacy behavior).
     cache_root = os.environ.get("BIONIC_WORK_CACHE", "")
     if cache_root:
-        # Package dir name is known only after metadata read; use a
-        # recipe-derived slug here, refined below once metadata parsed.
         slug = recipe.parent.name or recipe.stem
         work = Path(cache_root) / slug
         work.mkdir(parents=True, exist_ok=True)
@@ -254,8 +255,14 @@ def main(argv=None):
         run(command, work, env)
         return 0
     finally:
-        if args.keep_work or _cached_work:
+        if args.keep_work:
             log("work kept at %s" % work)
+        elif _cached_work:
+            # Prune bulky per-run trees; keep archives/markers cached.
+            for stale in sorted(work.glob("*-src")) + [stage]:
+                if stale.exists():
+                    shutil.rmtree(stale, ignore_errors=True)
+            log("work cache pruned at %s" % work)
         else:
             shutil.rmtree(work, ignore_errors=True)
 
