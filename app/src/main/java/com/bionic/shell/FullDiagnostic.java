@@ -397,7 +397,14 @@ public final class FullDiagnostic {
                 if (delta.length() > 0) {
                     return delta;
                 }
-            } else if (delta.contains(marker)) {
+            } else if (cmd.contains(marker + "=")
+                    ? parseMarkerCode(delta, marker) != null
+                    : delta.contains(marker)) {
+                // Result-style calls ("; echo MARKER=$?"): require the
+                // real MARKER=<digits> line, not the echoed input which
+                // contains the bare marker and returns instantly (fast
+                // commands masked this; slower fn-* smokes exposed it).
+                // Bare-marker calls keep substring matching.
                 // Settle briefly so trailing output lands.
                 sleep(200L);
                 String settled = snapshot(terminal);
