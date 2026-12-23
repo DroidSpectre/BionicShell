@@ -76,7 +76,9 @@ Toolchain (env-overridable, see `scripts/build.py` header + `scripts/env.sh`):
 | `BIONIC_KEYSTORE` / `BIONIC_KEY_ALIAS` / passes | `~/.android/com-bionic-shell-debug.keystore` | Debug signing (create with `keytool`; never commit) |
 | `BIONIC_DOWNLOADS` | `/sdcard/Download/BionicShell` | Release export dir (`release` command) |
 
-Native helpers (`scripts/build_native.py`) need `aarch64-linux-gnu-gcc` + `musl-gcc`; the llama payload needs `python3 scripts/fetch_llama.py --variant generic`. The musl loader appears twice *by design* (asset `libc.so` ≡ `third_party/.../ld-musl-aarch64.so.1`, documented in `third_party/runtime/README.md`) — do not “dedupe” it away or the native build fails its completeness check.
+Native helpers (`scripts/build_native.py`) need `aarch64-linux-gnu-gcc` + `musl-gcc`; the llama payload needs `python3 scripts/fetch_llama.py --variant generic`.
+
+This app's builder is project-local (`scripts/build.py`, ECJ-based). The shared generic pipeline for plain javac apps lives in [Aetherix-BuildPipeline](https://github.com/DroidSpectre/Aetherix-BuildPipeline) — new no-Gradle apps should start there. The musl loader appears twice *by design* (asset `libc.so` ≡ `third_party/.../ld-musl-aarch64.so.1`, documented in `third_party/runtime/README.md`) — do not “dedupe” it away or the native build fails its completeness check.
 
 ## Verify
 
