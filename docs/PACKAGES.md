@@ -101,3 +101,17 @@ downloads across runs — second builds make zero network calls
 outside `build/`, so `reset_build()` cannot wipe reuse. Fully-offline
 cold build = pre-seed the cache tarballs once, then build with no
 network (archives SHA-256-verified by every recipe regardless of cache).
+
+
+## Tier 2 toolchain (hosted, v0.12.34)
+
+`make` (4.4.1-r1) and `cmake` (3.31.6-r1) build as Tier-2 bionic
+packages (not bundled in the APK; install via `bpm repo add` test repo).
+cmake cross-build notes (proven 2026-12-27): system cmake drives the
+cross configure (bootstrap-stage binary cannot build/install);
+`SYSTEM_NAME=Linux` + `VERSION=1` escape hatch; bare compiler paths;
+`_GNU_SOURCE`; bundled libuv with `pthread-fixes.c`; `cmAffinity`
+Android exclusion; `HAVE_LIBSOCKET=OFF`; system libarchive (bundled
+needs `android_lf.h`); bundled `libc++_shared.so` shipped in-package.
+Compiler for user code (`clang` on-device) remains the open Tier-2
+item — see llama-clone-build.txt in the File Cabinet.

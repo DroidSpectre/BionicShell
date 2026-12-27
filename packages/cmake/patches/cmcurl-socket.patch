@@ -1,0 +1,15 @@
+--- a/Utilities/cmcurl/CMakeLists.txt	2025-02-24 09:53:17.000000000 -0600
++++ b/Utilities/cmcurl/CMakeLists.txt	2026-12-26 01:21:23.342997596 -0600
+@@ -654,7 +654,11 @@
+ endif()
+ 
+ # Check for all needed libraries
+-check_library_exists("socket" "connect" "" HAVE_LIBSOCKET)
++if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Android" OR CMAKE_SYSTEM_VERSION EQUAL 1)
++  set(HAVE_LIBSOCKET OFF)
++else()
++  check_library_exists("socket" "connect" "" HAVE_LIBSOCKET)
++endif()
+ if(HAVE_LIBSOCKET)
+   set(CURL_LIBS "socket;${CURL_LIBS}")
+ endif()

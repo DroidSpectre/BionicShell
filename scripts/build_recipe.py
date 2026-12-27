@@ -259,6 +259,9 @@ def main(argv=None):
             log("work kept at %s" % work)
         elif _cached_work:
             # Prune bulky per-run trees; keep archives/markers cached.
+            # NB: *-src glob also catches staging trees like
+            # cmake-pristine-data/src roots named *-src at top level
+            # only; nested build dirs survive via keep_work debugging.
             for stale in sorted(work.glob("*-src")) + [stage]:
                 if stale.exists():
                     shutil.rmtree(stale, ignore_errors=True)

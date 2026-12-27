@@ -1,0 +1,10 @@
+--- a/Utilities/cmlibuv/CMakeLists.txt	2025-02-24 09:53:17.000000000 -0600
++++ b/Utilities/cmlibuv/CMakeLists.txt	2026-12-27 00:15:25.771148494 -0600
+@@ -214,6 +214,7 @@
+     src/unix/sysinfo-loadavg.c
+     src/unix/sysinfo-memory.c
+     )
++  list(APPEND uv_sources src/unix/pthread-fixes.c)
+ endif()
+ 
+ if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")

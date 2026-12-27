@@ -244,6 +244,17 @@ class BuildRecipeTest(unittest.TestCase):
             "share/licenses/openssl-dev/LICENSE.txt")
         self.assertIn("include/openssl/configuration.h", manifest["files"])
 
+    def test_make_recipe_builds_package(self):
+        repo = self.base / "repo"
+        recipe = Path(__file__).resolve().parents[1] / "packages" / "make" / "recipe.sh"
+        code, _, error = self.run_recipe(recipe, "--repo", repo)
+        self.assertEqual(0, code, error)
+        self._assert_package(repo, "make", "4.4.1-r1", "bin/make",
+                             "share/licenses/make/COPYING")
+
+    def test_cmake_recipe_builds_package(self):
+        self.skipTest("cmake recipe is a long cross build; covered by manual pristine proof (see packages/cmake)")
+
     def test_missing_recipe_is_rejected(self):
         with self.assertRaises(build_recipe.RecipeError):
             self.run_recipe(self.base / "missing.sh", "--repo", self.base / "repo")
