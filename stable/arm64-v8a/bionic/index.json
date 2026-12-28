@@ -1,0 +1,572 @@
+{
+  "abi": "bionic",
+  "arch": "arm64-v8a",
+  "channel": "stable",
+  "format": 1,
+  "generated": "2026-12-27T09:59:20Z",
+  "packages": [
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/bash/bash-5.3-r1-arm64-v8a-bionic.bpkg",
+      "license": "GPL-3.0-or-later",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "bash",
+      "p_align": 16384,
+      "provides": [
+        "bash",
+        "sh"
+      ],
+      "sha256": "08db5528d0caa074fcc081aa82f8d60da05187eeb078966d6120eba8cf8e261a",
+      "size": 1400031,
+      "version": "5.3-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [
+        "bash",
+        "jq",
+        "curl",
+        "openssl",
+        "ca-certificates"
+      ],
+      "file": "pool/bpm/bpm-0.1.0-r4-arm64-v8a-bionic.bpkg",
+      "license": "MIT",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "bpm",
+      "p_align": 16384,
+      "provides": [
+        "bpm"
+      ],
+      "sha256": "675bf2180116ce04f722dbe57bbcf454fd1474f70b2e165801c70b7251827b29",
+      "size": 8363,
+      "version": "0.1.0-r4"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/bzip2/bzip2-1.0.8-r1-arm64-v8a-bionic.bpkg",
+      "license": "bzip2-1.0.6",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "bzip2",
+      "p_align": 16384,
+      "provides": [
+        "bzip2"
+      ],
+      "sha256": "f313d29f1dcc5bfb3a61153982828eff5d92a1090229749d9c44958228d0d643",
+      "size": 57334,
+      "version": "1.0.8-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/ca-certificates/ca-certificates-2026-11-05-r1-arm64-v8a-bionic.bpkg",
+      "license": "MPL-2.0",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "ca-certificates",
+      "p_align": 16384,
+      "provides": [
+        "ca-certificates"
+      ],
+      "sha256": "367b5e2ff5b078be44a04eb1c5f6e7bf8730f82db61307eb7c07fdf8b7edb56b",
+      "size": 120793,
+      "version": "2026-11-05-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [
+        "zlib",
+        "openssl",
+        "ncurses",
+        "libarchive",
+        "bzip2",
+        "xz",
+        "zstd"
+      ],
+      "file": "pool/cmake/cmake-3.31.6-r1-arm64-v8a-bionic.bpkg",
+      "license": "BSD-3-Clause",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "cmake",
+      "p_align": 16384,
+      "provides": [
+        "cmake"
+      ],
+      "sha256": "90f4a956d9f7b7552f38ec048f282b0d0d9a0c15522b6c9ddde8d12befe32738",
+      "size": 20597369,
+      "version": "3.31.6-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [
+        "openssl",
+        "zlib",
+        "ca-certificates"
+      ],
+      "file": "pool/curl/curl-8.23.0-r1-arm64-v8a-bionic.bpkg",
+      "license": "curl",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "curl",
+      "p_align": 16384,
+      "provides": [
+        "curl"
+      ],
+      "sha256": "b13cf538efd860e1e373bb020687d9de9f3bd1465f918069849ca977219875e1",
+      "size": 433309,
+      "version": "8.23.0-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/dash/dash-0.5.12-r1-arm64-v8a-bionic.bpkg",
+      "license": "BSD-3-Clause",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "dash",
+      "p_align": 16384,
+      "provides": [
+        "dash"
+      ],
+      "sha256": "793e0003de6fdbcc8a127c7183ca0c5470a239de2923d5248b480957519347e5",
+      "size": 65592,
+      "version": "0.5.12-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/diffutils/diffutils-3.12-r1-arm64-v8a-bionic.bpkg",
+      "license": "GPL-3.0-or-later",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "diffutils",
+      "p_align": 16384,
+      "provides": [
+        "diffutils"
+      ],
+      "sha256": "2f4bbe1add30dd1024ba88e6f7f8452f12114e4efcfcca56e420cb999332090f",
+      "size": 177395,
+      "version": "3.12-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/ed/ed-1.22-r1-arm64-v8a-bionic.bpkg",
+      "license": "GPL-3.0-or-later",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "ed",
+      "p_align": 16384,
+      "provides": [
+        "ed"
+      ],
+      "sha256": "bd5598cfc79bdbf9fa2102d078aaf22b731d7ea13e2d5be9dbb0fed5cf367d70",
+      "size": 38626,
+      "version": "1.22-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/findutils/findutils-4.10.0-r1-arm64-v8a-bionic.bpkg",
+      "license": "GPL-3.0-or-later",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "findutils",
+      "p_align": 16384,
+      "provides": [
+        "findutils"
+      ],
+      "sha256": "21d7c0bc06ab793191d648e185e21ec1c5faef1fa934bf25d3f2f4a1b7e06db7",
+      "size": 240724,
+      "version": "4.10.0-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/gawk/gawk-5.3.1-r1-arm64-v8a-bionic.bpkg",
+      "license": "GPL-3.0-or-later",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "gawk",
+      "p_align": 16384,
+      "provides": [
+        "gawk"
+      ],
+      "sha256": "b3192080b7032079bb7945cb3be4c12798e4c8465eb744d366393060507f758c",
+      "size": 394452,
+      "version": "5.3.1-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [
+        "openssl",
+        "zlib",
+        "ca-certificates"
+      ],
+      "file": "pool/git/git-2.56.1-r1-arm64-v8a-bionic.bpkg",
+      "license": "GPL-2.0-only",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "git",
+      "p_align": 16384,
+      "provides": [
+        "git"
+      ],
+      "sha256": "da95ce8c2c8618f3dd8c71cab67e4351b6e59c3a299f8174114420795866c181",
+      "size": 9688257,
+      "version": "2.56.1-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/gzip/gzip-1.14-r1-arm64-v8a-bionic.bpkg",
+      "license": "GPL-3.0-or-later",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "gzip",
+      "p_align": 16384,
+      "provides": [
+        "gzip"
+      ],
+      "sha256": "665614c350b1d4ebf4c1e061a3c476db0d9996f61505a244257923f55f99210c",
+      "size": 104159,
+      "version": "1.14-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/jq/jq-1.8.2-r1-arm64-v8a-bionic.bpkg",
+      "license": "MIT",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "jq",
+      "p_align": 16384,
+      "provides": [
+        "jq"
+      ],
+      "sha256": "18deab783e2b0c796fa5c4df8b88844c896e3831c5b71bc22fffae7f8711b41a",
+      "size": 627108,
+      "version": "1.8.2-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [
+        "ncurses"
+      ],
+      "file": "pool/less/less-710-r1-arm64-v8a-bionic.bpkg",
+      "license": "BSD-3-Clause-or-GPL-3.0-or-later",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "less",
+      "p_align": 16384,
+      "provides": [
+        "less"
+      ],
+      "sha256": "be1042d1592361262d07965869622c88688c16ffa0a7beb9ce5733096ac93c98",
+      "size": 134966,
+      "version": "710-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [
+        "zlib"
+      ],
+      "file": "pool/libarchive/libarchive-3.8.11-r1-arm64-v8a-bionic.bpkg",
+      "license": "BSD-2-Clause",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "libarchive",
+      "p_align": 16384,
+      "provides": [
+        "tar",
+        "bsdtar"
+      ],
+      "sha256": "ea6eb501562eb518de2dd45650e3ab417355f5904ba1d1eb4a0d4a94447bdd01",
+      "size": 508868,
+      "version": "3.8.11-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/libevent/libevent-2.1.12-r1-arm64-v8a-bionic.bpkg",
+      "license": "BSD-3-Clause",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "libevent",
+      "p_align": 16384,
+      "provides": [
+        "libevent"
+      ],
+      "sha256": "061f60d2353cf1772944d94db9ca73e81c3f4a41863eba00b6ba5ab7ef13487a",
+      "size": 399061,
+      "version": "2.1.12-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/make/make-4.4.1-r1-arm64-v8a-bionic.bpkg",
+      "license": "GPL-3.0-or-later",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "make",
+      "p_align": 16384,
+      "provides": [
+        "make"
+      ],
+      "sha256": "4f7364b5f13432c789be2e32751824bebb7cee57fcb049586e01ab136a8d2f0b",
+      "size": 145900,
+      "version": "4.4.1-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [
+        "ncurses"
+      ],
+      "file": "pool/nano/nano-9.3-r1-arm64-v8a-bionic.bpkg",
+      "license": "GPL-3.0-or-later",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "nano",
+      "p_align": 16384,
+      "provides": [
+        "nano"
+      ],
+      "sha256": "b99ca1186abfab93226d1b20a24de0fb37fee28869509c65c4f21bd33c70d273",
+      "size": 304699,
+      "version": "9.3-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/ncurses/ncurses-6.6-r1-arm64-v8a-bionic.bpkg",
+      "license": "MIT",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "ncurses",
+      "p_align": 16384,
+      "provides": [
+        "ncurses"
+      ],
+      "sha256": "54b29b6e0f82be9b2210188c3e1e2dd1e89d929e5aa4f2197a7c17000c64bdec",
+      "size": 2085264,
+      "version": "6.6-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [
+        "openssl",
+        "zlib"
+      ],
+      "file": "pool/openssh/openssh-10.6p2-r1-arm64-v8a-bionic.bpkg",
+      "license": "ISC",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "openssh",
+      "p_align": 16384,
+      "provides": [
+        "openssh",
+        "ssh"
+      ],
+      "sha256": "6d436847318fccabd6fd3065383bbc7167c35c7af89b85fb99975a827487f76e",
+      "size": 1564520,
+      "version": "10.6p2-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [
+        "ca-certificates"
+      ],
+      "file": "pool/openssl/openssl-3.5.9-r1-arm64-v8a-bionic.bpkg",
+      "license": "Apache-2.0",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "openssl",
+      "p_align": 16384,
+      "provides": [
+        "openssl"
+      ],
+      "sha256": "3cb4b58e18635c00f5b779fffa8c423ab9083c3ae0d432499bd00442f1678d11",
+      "size": 2524480,
+      "version": "3.5.9-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [
+        "openssl"
+      ],
+      "file": "pool/openssl-dev/openssl-dev-3.5.9-r1-arm64-v8a-bionic.bpkg",
+      "license": "Apache-2.0",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "openssl-dev",
+      "p_align": 16384,
+      "provides": [
+        "openssl-dev"
+      ],
+      "sha256": "b43740dcba150a446b5b7d614921d7ef239944f02489a0d51bb86b3dfb8e99f9",
+      "size": 585614,
+      "version": "3.5.9-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/patch/patch-2.8-r1-arm64-v8a-bionic.bpkg",
+      "license": "GPL-3.0-or-later",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "patch",
+      "p_align": 16384,
+      "provides": [
+        "patch"
+      ],
+      "sha256": "e8691ca121b6ffb730f5bbe604ce0b906b66042be29fdeaf36985735fc851f71",
+      "size": 109458,
+      "version": "2.8-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [
+        "libevent",
+        "ncurses"
+      ],
+      "file": "pool/tmux/tmux-3.8-r1-arm64-v8a-bionic.bpkg",
+      "license": "ISC",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "tmux",
+      "p_align": 16384,
+      "provides": [
+        "tmux"
+      ],
+      "sha256": "ba64498b19131851d9995bffdbed01dbaf99a956524bb40d5497894e7e2d3647",
+      "size": 624665,
+      "version": "3.8-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/toybox/toybox-0.8.15-r1-arm64-v8a-bionic.bpkg",
+      "license": "0BSD",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "toybox",
+      "p_align": 16384,
+      "provides": [
+        "coreutils"
+      ],
+      "sha256": "bfc7ffc9166de3b360ba9b29bb80e908e8794b402eed33093fd399f1781ca614",
+      "size": 278638,
+      "version": "0.8.15-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/xz/xz-5.8.1-r1-arm64-v8a-bionic.bpkg",
+      "license": "GPL-2.0-or-later OR LGPL-2.1-or-later",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "xz",
+      "p_align": 16384,
+      "provides": [
+        "xz"
+      ],
+      "sha256": "3811186e22214418aca78ebc07febdeeb7744d7a10a0994273108b015bfc0f98",
+      "size": 252589,
+      "version": "5.8.1-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/zlib/zlib-1.3.1-r1-arm64-v8a-bionic.bpkg",
+      "license": "Zlib",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "zlib",
+      "p_align": 16384,
+      "provides": [
+        "zlib"
+      ],
+      "sha256": "fea93ffc30af56b0f300157640ead348a0c63054246fc3fd20015f920dad796f",
+      "size": 102634,
+      "version": "1.3.1-r1"
+    },
+    {
+      "abi": "bionic",
+      "arch": "arm64-v8a",
+      "conflicts": [],
+      "depends": [],
+      "file": "pool/zstd/zstd-1.5.7-r1-arm64-v8a-bionic.bpkg",
+      "license": "BSD-3-Clause OR GPL-2.0-only",
+      "min_api": 26,
+      "min_glibc": 0,
+      "name": "zstd",
+      "p_align": 16384,
+      "provides": [
+        "zstd"
+      ],
+      "sha256": "32c002f67149574f1ffaa8fee27b578b946634755319b1ee5c288390c1a4c31f",
+      "size": 525069,
+      "version": "1.5.7-r1"
+    }
+  ]
+}
