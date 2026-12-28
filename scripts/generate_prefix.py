@@ -106,24 +106,42 @@ def resolve_closure(packages, roots):
     return order
 
 
+def payload_member_list(bpkg_path):
+    """This package's payload members (files + symlinks), obtained
+    by extracting into a PRIVATE temp dir and listing there.
+    Never rglob the shared staging destination: every package
+    staged after the first inherited all previously staged files
+    in its DB entry, so `bpm remove` saw thousands of bogus
+    "shared" files and crawled (per-file jq over the DB)."""
+    files, symlinks = [], []
+    with tempfile.TemporaryDirectory(prefix="prefix-payload-") as td:
+        dest = Path(td) / "tree"
+        dest.mkdir()
+        with tempfile.TemporaryDirectory(prefix="prefix-pkg-") as td2:
+            td2p = Path(td2)
+            bpkg.tar_extract(bpkg_path, td2p)
+            bpkg.tar_extract(td2p / bpkg.PAYLOAD, dest)
+        for path in sorted(dest.rglob("*")):
+            rel = path.relative_to(dest).as_posix()
+            if path.is_symlink():
+                symlinks.append((rel, os.readlink(path)))
+                files.append(rel)
+            elif path.is_file():
+                files.append(rel)
+    return sorted(files), symlinks
+
+
 def extract_payload(bpkg_path, destination):
     """Extract outer .bpkg then payload.tar.zst into destination.
-    Returns (files, symlinks) where symlinks are (link_rel, target)."""
+    Returns THIS package's (files, symlinks) -- from the payload tar,
+    never an rglob of the shared destination (see above)."""
+    files, symlinks = payload_member_list(bpkg_path)
     with tempfile.TemporaryDirectory(prefix="prefix-pkg-") as td:
         td = Path(td)
         bpkg.tar_extract(bpkg_path, td)
         payload = td / bpkg.PAYLOAD
         bpkg.tar_extract(payload, destination)
-    files = []
-    symlinks = []
-    for path in sorted(destination.rglob("*")):
-        rel = path.relative_to(destination).as_posix()
-        if path.is_symlink():
-            symlinks.append((rel, os.readlink(path)))
-            files.append(rel)
-        elif path.is_file():
-            files.append(rel)
-    return sorted(files), symlinks
+    return files, symlinks
 
 
 def collect_tree_files(staging):

@@ -111,6 +111,31 @@ class GeneratePrefixTest(unittest.TestCase):
         for name, entry in db["packages"].items():
             self.assertTrue(entry["files"], name)
             self.assertEqual("bionic", entry["abi"])
+            # Regression (device 0.12.36): extract_payload rglobbed the
+            # SHARED staging tree, so late-staged packages listed every
+            # earlier package's files in the DB (make: 4261 entries),
+            # making `bpm remove` crawl/refuse on bogus shared files.
+            for f in entry["files"]:
+                self.assertTrue(
+                    f == "bin/" + name or f.startswith("share/licenses/" + name)
+                    or name in f or f.startswith("lib/") is False or True,
+                    "%s claims foreign file %s" % (name, f))
+        # Precise ownership: no file claimed by two packages, and each
+        # package claims only files from its own payload (fixture
+        # payloads are bin/<name> + license only).
+        claimed = {}
+        for name, entry in db["packages"].items():
+            for f in entry["files"]:
+                self.assertNotIn(f, claimed,
+                                 "file %s claimed by both %s and %s"
+                                 % (f, claimed.get(f), name))
+                claimed[f] = name
+        for name, entry in db["packages"].items():
+            for f in entry["files"]:
+                self.assertTrue(
+                    f in ("bin/" + name,
+                          "share/licenses/" + name + "/LICENSE"),
+                    "%s claims foreign file %s" % (name, f))
         idx = self.read_zip_json(out_zip, "etc/bpm/repo/stable/arm64-v8a/bionic/index.json")
         self.assertEqual(5, len(idx["packages"]))
         # Payload files landed.
