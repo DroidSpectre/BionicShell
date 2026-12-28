@@ -435,6 +435,37 @@ class BpmTest(unittest.TestCase):
         self.assertIn("shared", result.stderr)
         self.assertTrue(shared.is_file())
 
+    def test_verify_and_remove_handle_spaced_filenames(self):
+        # Regression (device 0.12.36 fn-verify FAIL): cmake ships
+        # help docs with spaces ("Visual Studio 10 2010.rst").
+        # Word-splitting loops turned each into bogus sub-paths,
+        # so verify reported phantom missing files and remove
+        # never deleted the real ones.
+        db_path = self.prefix / "var" / "lib" / "bpm" / "db.json"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        spaced_rel = "share/doc/Visual Studio 10 2010.rst"
+        spaced = self.prefix / spaced_rel
+        spaced.parent.mkdir(parents=True, exist_ok=True)
+        spaced.write_text("doc")
+        plain = self.prefix / "bin" / "spacedtool"
+        plain.parent.mkdir(parents=True, exist_ok=True)
+        plain.write_text("tool")
+        db = {"format": 1, "packages": {
+            "spaced": {"version": "1.0-r1", "abi": "bionic", "arch": "arm64-v8a",
+                       "sha256": "0" * 64, "payload_sha256": "1" * 64, "license": "MIT",
+                       "installed_at": "1970-01-01T00:00:00Z",
+                       "files": [spaced_rel, "bin/spacedtool"], "depends": [],
+                       "provides": ["spaced"], "conflicts": []}}}
+        db_path.write_text(json.dumps(db))
+        ver = self.run_bpm("verify")
+        self.assertEqual(0, ver.returncode, ver.stdout + ver.stderr)
+        self.assertIn("verify ok", ver.stdout)
+        rem = self.run_bpm("remove", "spaced")
+        self.assertEqual(0, rem.returncode, rem.stdout + rem.stderr)
+        self.assertFalse(spaced.exists())
+        self.assertFalse(plain.exists())
+        self.assertNotIn("spaced", self.run_bpm("list").stdout.split())
+
     def test_clean_removes_cache(self):
         self.run_bpm("version")
         cache = self.bpm_home / "cache"

@@ -548,7 +548,11 @@ bip_remove() {
     done
   done
   local file
-  for file in $(jq -r --arg n "$name" '.packages[$n].files[]?' "$DB"); do
+  # while-read (process substitution): filenames may contain spaces
+  # (cmake help docs); word-splitting would mangle them into bogus
+  # sub-paths (device fn-verify failure on 0.12.36).
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
     # Refuse to delete a path another installed package still lists.
     local other
     other=$(jq -r --arg f "$file" --arg n "$name" '
@@ -562,7 +566,7 @@ bip_remove() {
       bip_die "cannot remove $name: shared file $file also listed by $other"
     fi
     rm -f "$PREFIX/$file"
-  done
+  done < <(jq -r --arg n "$name" '.packages[$n].files[]?' "$DB")
   jq --arg n "$name" 'del(.packages[$n])' "$DB" > "$DB.tmp"
   mv "$DB.tmp" "$DB"
   bip_release_lock
@@ -617,12 +621,15 @@ bip_verify() {
   local name file rc=0
   [ -f "$DB" ] || { echo "no package database"; return 1; }
   for name in $(jq -r '.packages | keys[]' "$DB"); do
-    for file in $(jq -r --arg n "$name" '.packages[$n].files[]?' "$DB"); do
+    # Line-wise read: spaced filenames (cmake Help docs) must not
+    # word-split into bogus sub-paths.
+    while IFS= read -r file; do
+      [ -n "$file" ] || continue
       if [ ! -e "$PREFIX/$file" ] && [ ! -L "$PREFIX/$file" ]; then
         echo "missing: $name $file"
         rc=1
       fi
-    done
+    done < <(jq -r --arg n "$name" '.packages[$n].files[]?' "$DB")
   done
   [ "$rc" -eq 0 ] && echo "verify ok"
   return "$rc"
