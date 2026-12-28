@@ -38,14 +38,17 @@ ECJ_JAR = TOOLCHAIN / "lib" / "ecj-3.40.0.jar"
 JUNIT_JAR = TOOLCHAIN / "lib" / "junit-4.13.2.jar"
 HAMCREST_JAR = TOOLCHAIN / "lib" / "hamcrest-core-1.3.jar"
 
-# Tier 0+1 bundled roots (dependency-closed by generate_prefix.py).
-# Tier 2 (runtimes/agents) is never bundled; it downloads via bpm.
+# Bundled roots (dependency-closed by generate_prefix.py).
+# Decision 2026-12-27: bundle the full package set in-APK (all 29,
+# incl. Tier-2 make/cmake) so first launch is fully offline; no
+# remote repo dependency. Future packages join here one at a time
+# via the same recipe pipeline.
 PREFIX_ROOTS = (
     "bash", "bpm", "ca-certificates", "zlib", "openssl", "openssl-dev",
     "curl", "jq", "libarchive", "toybox", "zstd",
     "git", "openssh", "ncurses", "libevent", "tmux", "less", "nano",
     "gzip", "xz", "bzip2", "diffutils", "patch", "ed", "dash", "gawk",
-    "findutils",
+    "findutils", "make", "cmake",
 )
 # findutils bundled since v0.12.27 (gnulib time_rz cast-patch; API-35
 # timezone symbols supplied by patched time_rz.c at API 26).

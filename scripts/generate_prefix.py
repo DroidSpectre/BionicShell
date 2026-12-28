@@ -244,13 +244,20 @@ def generate(repo, roots, out_zip, sign_key, pubkey, channel, arch, abi,
         etc_dir = staging / "etc" / "bpm"
         etc_dir.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(pubkey, etc_dir / "public.pem")
-        repos = [{"name": "bionicshell", "url": "file://$HOME/usr/etc/bpm/repo",
+        # Bundled-repo URL must be device-relative, not a literal
+        # "$HOME/..." template: bip_fetch copies file:// paths
+        # verbatim. RuntimePaths sets HOME=$PREFIX and PREFIX is the
+        # app prefix, so use the sentinel "file://RELATIVE" (= $PREFIX)
+        # rewritten by bpm at init; legacy "$HOME/usr" configs normalize too.
+        repos = [{"name": "bionicshell", "url": "file://RELATIVE/etc/bpm/repo",
                   "channel": channel, "arch": arch, "abi": abi}]
         if https_repo_url:
             repos.append({"name": "bionicshell-remote", "url": https_repo_url,
                           "channel": channel, "arch": arch, "abi": abi})
+        # trust_keys: relative "<prefix>/etc/bpm/public.pem" resolved
+        # by bpm against $PREFIX at first use (bip_trust_keys).
         config = {"format": 1, "default_repo": "bionicshell", "repos": repos,
-                  "trust_keys": ["$PREFIX/etc/bpm/public.pem"]}
+                  "trust_keys": ["etc/bpm/public.pem"]}
         (etc_dir / "config.json").write_text(
             json.dumps(config, indent=2, sort_keys=True) + "\n")
 

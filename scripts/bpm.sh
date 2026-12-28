@@ -74,21 +74,26 @@ bip_die() { echo "bpm: $*" >&2; exit 1; }
 bip_log() { echo "bpm: $*"; }
 
 bip_normalize_config() {
-  # Seeded configs carry literal $HOME/$PREFIX templates (generator
-  # cannot know the device prefix path). Expand in place, idempotently.
-  # Skip entirely when no literals present (avoids jq dependency on
-  # the normal path; broken-jq errors then surface at real use).
+  # Seeded configs may carry literal $HOME/$PREFIX/RELATIVE templates
+  # (generator cannot know the device prefix path). Expand in place
+  # with pure shell string substitution -- no jq/grep dependency, so a
+  # broken tool launcher cannot block the repair (device failure mode).
+  # RELATIVE in a file:// URL means "relative to $PREFIX".
   [ -f "$CONFIG" ] || return 0
-  grep -q '\$HOME\|\$PREFIX' "$CONFIG" 2>/dev/null || return 0
-  local tmp
-  tmp=$(mktemp)
-  if jq --arg h "$HOME" --arg p "$PREFIX" '
-      .repos |= map(.url = (.url | gsub("\\$HOME"; $h) | gsub("\\$PREFIX"; $p)))
-      | .trust_keys |= map(gsub("\\$HOME"; $h) | gsub("\\$PREFIX"; $p))
-    ' "$CONFIG" > "$tmp" 2>/dev/null; then
-    mv "$tmp" "$CONFIG"
-  else
-    rm -f "$tmp"
+  local line out="" changed=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    local orig="$line"
+    line="${line//\$HOME/$HOME}"
+    line="${line//\$PREFIX/$PREFIX}"
+    line="${line//file:\/\/RELATIVE/file://$PREFIX}"
+    line="${line//\"etc\/bpm\/public.pem\"/\"$PREFIX\/etc\/bpm\/public.pem\"}"
+    [ "$line" != "$orig" ] && changed=1
+    out="${out:+$out
+}$line"
+  done < "$CONFIG"
+  if [ "$changed" = 1 ]; then
+    printf '%s\n' "$out" > "${CONFIG}.tmp"
+    mv "${CONFIG}.tmp" "$CONFIG"
   fi
 }
 
