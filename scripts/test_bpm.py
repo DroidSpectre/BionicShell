@@ -156,6 +156,59 @@ class BpmTest(unittest.TestCase):
         self.assertEqual(lst.stdout.split(), ["bash"])
         self.assertEqual(json.loads(db_path.read_text()), seeded)
 
+    def test_literal_template_config_expanded(self):
+        # Seeded prefixes ship literal $HOME/$PREFIX templates in
+        # config.json; bip_init must expand them (device bug: cp on
+        # literal '$HOME/...' path failed with Bad '$HOME/...').
+        db_path = self.prefix / "var" / "lib" / "bpm" / "db.json"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        db_path.write_text(json.dumps({"format": 1, "packages": {}}))
+        config_path = self.prefix / "etc" / "bpm" / "config.json"
+        config_path.parent.mkdir(parents=True, exist_ok=True)
+        # Point templates at the real fixture repo via HOME-relative layout:
+        # $HOME is self.home, repo lives at self.source_repo; instead seed
+        # with literal tokens + symlink the fixture repo into place.
+        link_target = self.home / "usr" / "etc" / "bpm" / "repo"
+        import os as _os
+        link_target.parent.mkdir(parents=True, exist_ok=True)
+        if not link_target.exists():
+            link_target.symlink_to(self.source_repo)
+        config_path.write_text(json.dumps({
+            "format": 1, "default_repo": "bionicshell",
+            "repos": [{"name": "bionicshell",
+                       "url": "file://$HOME/usr/etc/bpm/repo",
+                       "channel": "stable", "arch": "arm64-v8a", "abi": "bionic"}],
+            "trust_keys": [str(self.pubkey)]}))
+        upd = self.run_bpm("update")
+        self.assertEqual(upd.returncode, 0, upd.stdout + upd.stderr)
+        rewritten = json.loads(config_path.read_text())
+        url = rewritten["repos"][0]["url"]
+        self.assertNotIn("$HOME", url)
+        self.assertTrue(url.startswith("file://" + str(self.home)), url)
+        search = self.run_bpm("search", "bash")
+        self.assertIn("bash", search.stdout)
+
+    def test_ca_bundle_exported_by_init(self):
+        bundle = self.prefix / "etc" / "ssl" / "certs" / "ca-certificates.crt"
+        bundle.parent.mkdir(parents=True, exist_ok=True)
+        bundle.write_text("test-bundle")
+        # Invoke bpm via a helper that echoes env after init.
+        helper = self.home / "envprobe.sh"
+        helper.write_text("#!/bin/sh\n. \"$1\"\necho \"SSL_CERT_FILE=$SSL_CERT_FILE\"\necho \"CURL_CA_BUNDLE=$CURL_CA_BUNDLE\"\n")
+        # bip_init runs at bpm.sh source time only for real commands;
+        # use doctor (runs after init) + env probe through bpm itself:
+        out = self.run_bpm("doctor")
+        # doctor does not print CA vars; probe by sourcing bpm.sh functions:
+        probe = (
+            "BPM_HOME=%s BPM_PREFIX=%s HOME=%s bash -c "
+            "'source scripts/bpm.sh >/dev/null 2>&1; echo SSLCERT=${SSL_CERT_FILE:-unset}; echo CACURL=${CURL_CA_BUNDLE:-unset}'"
+            % (self.bpm_home, self.prefix, self.home))
+        import subprocess as _sp
+        r = _sp.run(probe, shell=True, cwd=str(Path(__file__).resolve().parents[1]),
+                    capture_output=True, text=True, env=self.env)
+        self.assertIn("SSLCERT=" + str(bundle), r.stdout + r.stderr)
+        self.assertIn("CACURL=" + str(bundle), r.stdout + r.stderr)
+
     def test_version_and_help(self):
         result = self.run_bpm("version")
         self.assertEqual(result.stdout.strip(), "bpm 0.1.0")

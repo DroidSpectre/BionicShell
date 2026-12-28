@@ -73,8 +73,34 @@ openssl() { bip_tool openssl "$@"; }
 bip_die() { echo "bpm: $*" >&2; exit 1; }
 bip_log() { echo "bpm: $*"; }
 
+bip_normalize_config() {
+  # Seeded configs carry literal $HOME/$PREFIX templates (generator
+  # cannot know the device prefix path). Expand in place, idempotently.
+  # Skip entirely when no literals present (avoids jq dependency on
+  # the normal path; broken-jq errors then surface at real use).
+  [ -f "$CONFIG" ] || return 0
+  grep -q '\$HOME\|\$PREFIX' "$CONFIG" 2>/dev/null || return 0
+  local tmp
+  tmp=$(mktemp)
+  if jq --arg h "$HOME" --arg p "$PREFIX" '
+      .repos |= map(.url = (.url | gsub("\\$HOME"; $h) | gsub("\\$PREFIX"; $p)))
+      | .trust_keys |= map(gsub("\\$HOME"; $h) | gsub("\\$PREFIX"; $p))
+    ' "$CONFIG" > "$tmp" 2>/dev/null; then
+    mv "$tmp" "$CONFIG"
+  else
+    rm -f "$tmp"
+  fi
+}
+
 bip_init() {
   mkdir -p "$BIP" "$CACHE" "$TMP" "$BACKUP" "$TRUST" "$(dirname "$CONFIG")" "$(dirname "$DB")"
+  # CA bundle: curl/openssl ignore the prefix bundle by default
+  # (compiled-in system paths do not exist in the app sandbox).
+  local _ca="$PREFIX/etc/ssl/certs/ca-certificates.crt"
+  if [ -f "$_ca" ]; then
+    export SSL_CERT_FILE="$_ca"
+    export CURL_CA_BUNDLE="$_ca"
+  fi
   if [ ! -s "$CONFIG" ]; then
     local repo_url="$DEFAULT_REPO_URL"
     if [ ! -f "${DEFAULT_REPO_URL#file://}/stable/arm64-v8a/bionic/index.json" ]; then
@@ -84,6 +110,7 @@ bip_init() {
 {"format":1,"default_repo":"bionicshell","repos":[{"name":"bionicshell","url":"${repo_url}","channel":"${DEFAULT_CHANNEL}","arch":"${DEFAULT_ARCH}","abi":"${DEFAULT_ABI}"}],"trust_keys":["${PREFIX}/etc/bpm/public.pem"]}
 EOF
   fi
+  bip_normalize_config
   if [ ! -f "$DB" ]; then
     echo '{"format":1,"packages":{}}' > "$DB"
   fi

@@ -120,6 +120,11 @@ public final class RuntimePaths {
                 "BIONICSHELL_MUSL_LOADER=" + nativeDir + "/libmloader.so",
                 "BIONICSHELL_GLIBC_LIB=" + prefix + "/lib/glibc",
                 "BIONICSHELL_MUSL_LIB=" + prefix + "/lib/musl",
+                // Prefix CA bundle exists (ca-certificates pkg) but curl/
+                // openssl defaults point at nonexistent system paths:
+                // HTTPS fails with "unable to get local issuer certificate".
+                "SSL_CERT_FILE=" + prefix + "/etc/ssl/certs/ca-certificates.crt",
+                "CURL_CA_BUNDLE=" + prefix + "/etc/ssl/certs/ca-certificates.crt",
                 "ENV=" + new File(home(context), ".mkshrc").getAbsolutePath(),
                 "PWD=" + home,
                 "PS1=" + PROMPT
