@@ -162,6 +162,43 @@ public final class AppLog {
         return value.replace(secret, "[redacted]");
     }
 
+    /**
+     * Save the FULL combined report (device header + all channels)
+     * as ONE timestamped file. Returns the file, or null on failure.
+     * This replaces per-channel saves: one file per export.
+     */
+    public static File saveReport(Context context) {
+        File dir = null;
+        try {
+            if (SharedStorage.isAvailable(context)) {
+                dir = SharedStorage.logs(context);
+            }
+        } catch (Exception ignored) {
+        }
+        if (dir == null) {
+            dir = RuntimePaths.logs(context);
+        }
+        if (dir == null || (!dir.isDirectory() && !dir.mkdirs())) {
+            return null;
+        }
+        String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",
+                java.util.Locale.US).format(new java.util.Date());
+        File file = new java.io.File(dir, "bionicshell-report-" + stamp + ".txt");
+        try {
+            java.io.FileOutputStream out = new java.io.FileOutputStream(file);
+            try {
+                out.write(report(context).getBytes("UTF-8"));
+                out.flush();
+            } finally {
+                out.close();
+            }
+            appendLine(SYSTEM, "logs: saved combined report to " + file.getAbsolutePath());
+            return file;
+        } catch (java.io.IOException exception) {
+            return null;
+        }
+    }
+
     public static String report(Context context) {
         StringBuilder text = new StringBuilder();
         text.append("BionicShell diagnostics\n");

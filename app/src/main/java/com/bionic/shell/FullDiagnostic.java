@@ -85,8 +85,8 @@ public final class FullDiagnostic {
         StringBuilder report = new StringBuilder();
         Counters counters = new Counters();
         report.append("BionicShell full diagnostic\n");
-        report.append("version=").append(version(context)).append('\n');
-        report.append("time=").append(timestamp()).append('\n');
+        report.append("version=").append(PtyChecks.version(context)).append('\n');
+        report.append("time=").append(PtyChecks.timestamp()).append('\n');
         AppLog.appendLine(AppLog.SYSTEM, "full diagnostic started");
 
         try {
@@ -264,7 +264,7 @@ public final class FullDiagnostic {
                 String name = entry[0];
                 String cmd = entry[1];
                 String marker = "DIAG_" + name.toUpperCase().replace('-', '_') + "_DONE";
-                String out = runPtyCommand(terminal, cmd + "; echo " + marker + "=$?",
+                String out = PtyChecks.runPtyCommand(terminal, cmd + "; echo " + marker + "=$?",
                         marker, CMD_TIMEOUT_MS);
                 if (out == null) {
                     fail(counters, report, "app-" + name, "no output / timeout");
@@ -274,13 +274,13 @@ public final class FullDiagnostic {
                     }
                     continue;
                 }
-                String code = parseMarkerCode(out, marker);
+                String code = PtyChecks.parseMarkerCode(out, marker);
                 if ("0".equals(code)) {
-                    pass(report, "app-" + name, firstLine(out));
+                    pass(report, "app-" + name, PtyChecks.firstLine(out));
                 } else if (code != null) {
-                    fail(counters, report, "app-" + name, "exit " + code + ": " + firstLine(out));
+                    fail(counters, report, "app-" + name, "exit " + code + ": " + PtyChecks.firstLine(out));
                 } else {
-                    fail(counters, report, "app-" + name, "unexpected: " + tailText(out));
+                    fail(counters, report, "app-" + name, "unexpected: " + PtyChecks.tailText(out));
                 }
                 if (!terminal.isRunning()) {
                     fail(counters, report, "pty-survive-" + name, "session died after command");
@@ -295,14 +295,14 @@ public final class FullDiagnostic {
                 String marker = entry[1];
                 String cmd = entry[2];
                 String fnMarker = "DIAGFN_" + name.toUpperCase().replace('-', '_');
-                String out = runPtyCommand(terminal,
+                String out = PtyChecks.runPtyCommand(terminal,
                         cmd + "; echo " + fnMarker + "=$?", fnMarker, CMD_TIMEOUT_MS);
                 if (out == null) {
                     fail(counters, report, name, "no output / timeout");
                 } else if (out.contains(marker) && out.contains(fnMarker + "=0")) {
-                    pass(report, name, firstLine(out));
+                    pass(report, name, PtyChecks.firstLine(out));
                 } else {
-                    fail(counters, report, name, "unexpected: " + tailText(out));
+                    fail(counters, report, name, "unexpected: " + PtyChecks.tailText(out));
                 }
                 if (!terminal.isRunning()) {
                     fail(counters, report, "pty-survive-" + name, "session died");
@@ -318,7 +318,7 @@ public final class FullDiagnostic {
             interactiveApp(terminal, report, counters, "tmux",
                     "tmux new-session -d -s diag$$ 'sleep 2'", 24, null, null);
             // Session survival after interactive apps.
-            String out = runPtyCommand(terminal, "echo DIAG_FINAL_OK", "DIAG_FINAL_OK",
+            String out = PtyChecks.runPtyCommand(terminal, "echo DIAG_FINAL_OK", "DIAG_FINAL_OK",
                     CMD_TIMEOUT_MS);
             if (out != null && terminal.isRunning()) {
                 pass(report, "pty-survive-apps", "shell alive after interactive apps");
@@ -343,27 +343,27 @@ public final class FullDiagnostic {
         try {
             String marker = "DIAG_AFTER_" + name.toUpperCase();
             if (tmpFile != null) {
-                runPtyCommand(terminal, "printf diag > $HOME/" + tmpFile, null, 5000L);
+                PtyChecks.runPtyCommand(terminal, "printf diag > $HOME/" + tmpFile, null, 5000L);
             }
-            terminal.write(utf8(launchCmd + "\n"));
-            sleep(2000L);
+            terminal.write(PtyChecks.utf8(launchCmd + "\n"));
+            PtyChecks.sleep(2000L);
             if (!terminal.isRunning()) {
                 fail(counters, report, "app-" + name, "session died on launch");
                 return;
             }
             if (quitKeys != null) {
-                terminal.write(utf8(quitKeys));
-                sleep(1200L);
+                terminal.write(PtyChecks.utf8(quitKeys));
+                PtyChecks.sleep(1200L);
             }
-            String out = runPtyCommand(terminal, "echo " + marker, marker, APP_TIMEOUT_MS);
+            String out = PtyChecks.runPtyCommand(terminal, "echo " + marker, marker, APP_TIMEOUT_MS);
             if (out != null && terminal.isRunning()) {
                 // nano may leave a "Save modified buffer?" prompt; Ctrl-X then n.
                 pass(report, "app-" + name, "launched, quit keys sent, prompt returned");
             } else {
                 // One retry with explicit nano discard sequence.
-                terminal.write(utf8("\u0003")); // Ctrl-C
-                sleep(800L);
-                String out2 = runPtyCommand(terminal, "echo " + marker, marker, 8000L);
+                terminal.write(PtyChecks.utf8("\u0003")); // Ctrl-C
+                PtyChecks.sleep(800L);
+                String out2 = PtyChecks.runPtyCommand(terminal, "echo " + marker, marker, 8000L);
                 if (out2 != null && terminal.isRunning()) {
                     pass(report, "app-" + name, "recovered after Ctrl-C");
                 } else {
@@ -371,7 +371,7 @@ public final class FullDiagnostic {
                 }
             }
             if (tmpFile != null) {
-                runPtyCommand(terminal, "rm -f $HOME/" + tmpFile, null, 3000L);
+                PtyChecks.runPtyCommand(terminal, "rm -f $HOME/" + tmpFile, null, 3000L);
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
@@ -379,108 +379,6 @@ public final class FullDiagnostic {
     }
 
     // ---------- PTY command plumbing ----------
-
-    private static String runPtyCommand(TerminalSession terminal, String cmd,
-                                        String marker, long timeoutMs)
-            throws InterruptedException {
-        String before = snapshot(terminal);
-        terminal.write(utf8(cmd + "\n"));
-        long deadline = System.currentTimeMillis() + timeoutMs;
-        while (System.currentTimeMillis() < deadline) {
-            if (!terminal.isRunning()) {
-                return null;
-            }
-            String now = snapshot(terminal);
-            String delta = now.length() >= before.length()
-                    ? now.substring(before.length()) : now;
-            if (marker == null) {
-                if (delta.length() > 0) {
-                    return delta;
-                }
-            } else if (cmd.contains(marker + "=")
-                    ? parseMarkerCode(delta, marker) != null
-                    : delta.contains(marker)) {
-                // Result-style calls ("; echo MARKER=$?"): require the
-                // real MARKER=<digits> line, not the echoed input which
-                // contains the bare marker and returns instantly (fast
-                // commands masked this; slower fn-* smokes exposed it).
-                // Bare-marker calls keep substring matching.
-                // Settle briefly so trailing output lands.
-                sleep(200L);
-                String settled = snapshot(terminal);
-                return settled.length() >= before.length()
-                        ? settled.substring(before.length()) : settled;
-            }
-            sleep(120L);
-        }
-        if (!terminal.isRunning()) {
-            return null;
-        }
-        String now = snapshot(terminal);
-        return now.length() >= before.length() ? now.substring(before.length()) : now;
-    }
-
-    private static byte[] utf8(String text) {
-        try {
-            return text.getBytes("UTF-8");
-        } catch (java.io.UnsupportedEncodingException exception) {
-            return text.getBytes();
-        }
-    }
-
-    private static String snapshot(TerminalSession terminal) {
-        synchronized (terminal.getBufferLock()) {
-            return terminal.getBuffer().copyAll();
-        }
-    }
-
-    private static String parseMarkerCode(String out, String marker) {
-        if (out == null || marker == null) {
-            return null;
-        }
-        String prefix = marker + "=";
-        int idx = out.lastIndexOf(prefix);
-        if (idx < 0) {
-            return null;
-        }
-        int start = idx + prefix.length();
-        int end = start;
-        while (end < out.length()) {
-            char c = out.charAt(end);
-            if (c < '0' || c > '9') {
-                break;
-            }
-            end++;
-        }
-        if (end == start) {
-            return null;
-        }
-        return out.substring(start, end);
-    }
-
-    // Instrumentation: last 240 chars with newlines flattened, so a
-    // missed-marker failure shows whether the real result line was
-    // captured, cut by the length-offset delta, or never arrived.
-    private static String tailText(String text) {
-        if (text == null) {
-            return "";
-        }
-        String t = text.replace('\n', ' ').replace('\r', ' ').trim();
-        if (t.length() > 240) {
-            t = t.substring(t.length() - 240);
-        }
-        return shorten(t, 240);
-    }
-
-    private static String firstLine(String text) {
-        if (text == null) {
-            return "";
-        }
-        String t = text.trim();
-        int nl = t.indexOf('\n');
-        String line = nl >= 0 ? t.substring(0, nl) : t;
-        return shorten(line, 120);
-    }
 
     // ---------- runtime parsing (mirrors RegressionSelfTest) ----------
 
@@ -562,55 +460,21 @@ public final class FullDiagnostic {
     private static void pass(StringBuilder report, String name, String detail) {
         report.append("OK ").append(name);
         if (detail != null && detail.length() > 0) {
-            report.append(": ").append(shorten(detail, 500));
+            report.append(": ").append(PtyChecks.shorten(detail, 500));
         }
         report.append('\n');
         AppLog.appendLine(AppLog.SYSTEM, "full-diag OK " + name
-                + (detail == null || detail.length() == 0 ? "" : ": " + shorten(detail, 500)));
+                + (detail == null || detail.length() == 0 ? "" : ": " + PtyChecks.shorten(detail, 500)));
     }
 
     private static void fail(Counters counters, StringBuilder report, String name, String detail) {
         counters.failures++;
         report.append("FAIL ").append(name);
         if (detail != null && detail.length() > 0) {
-            report.append(": ").append(shorten(detail, 500));
+            report.append(": ").append(PtyChecks.shorten(detail, 500));
         }
         report.append('\n');
         AppLog.appendLine(AppLog.SYSTEM, "full-diag FAIL " + name
-                + (detail == null || detail.length() == 0 ? "" : ": " + shorten(detail, 500)));
-    }
-
-    private static String shorten(String text, int max) {
-        if (text == null) {
-            return "";
-        }
-        String value = text.replace('\n', ' ').trim();
-        if (value.length() <= max) {
-            return value;
-        }
-        return value.substring(0, max) + "...";
-    }
-
-    private static String version(Context context) {
-        try {
-            PackageInfo info = context.getPackageManager().getPackageInfo(
-                    context.getPackageName(), 0);
-            return info.versionName + " (" + info.versionCode + ")";
-        } catch (Exception exception) {
-            return "unknown";
-        }
-    }
-
-    private static String timestamp() {
-        return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
-                .format(new java.util.Date());
-    }
-
-    private static void sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-        }
+                + (detail == null || detail.length() == 0 ? "" : ": " + PtyChecks.shorten(detail, 500)));
     }
 }

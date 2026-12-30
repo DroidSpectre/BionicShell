@@ -18,7 +18,7 @@ import java.io.Writer;
 import java.util.concurrent.TimeUnit;
 
 public final class RuntimeBootstrap {
-    private static final int RUNTIME_VERSION = 26;
+    private static final int RUNTIME_VERSION = 27;
     private static final String VERSION_FILE = ".runtime-version";
     private static final String PREFIX_ZIP_ASSET = "bootstrap/prefix.zip";
 
@@ -517,7 +517,7 @@ public final class RuntimeBootstrap {
     // the .launcher-wrapped marker; re-wrapping a wrapper is a no-op
     // because libexec/<name> already exists.
     private static final String[] WRAPPER_OWNED = {
-            "bionic", "glibc", "musl", "shim", "script", "bpm",
+            "bionic", "glibc", "musl", "shim", "shrun", "bpm",
             "hello-bionic", "hello-glibc", "hello-musl",
             "exec-bionic", "exec-glibc", "exec-musl",
             "dns-glibc", "dns-musl", "matrix-glibc",
@@ -899,8 +899,11 @@ public final class RuntimeBootstrap {
                         "prefix: zstd symlink failed: " + e.getMessage());
             }
         }
-        writeText(new File(bin(context), "script"),
-                "#!/system/bin/sh\nexec \"" + launcher + "\" script \"$@\"\n");
+        // `bin/script` is the util-linux script(1) payload (wrapped
+        // for the launcher like every other binary); the launcher
+        // script-mode lives at bin/shrun to avoid the collision.
+        writeText(new File(bin(context), "shrun"),
+                "#!/system/bin/sh\nexec \"" + launcher + "\" shrun \"$@\"\n");
 
         writeText(new File(bin(context), "hello-bionic"),
                 "#!/system/bin/sh\nexec \"" + launcher + "\" bionic \""

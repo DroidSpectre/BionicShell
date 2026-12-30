@@ -77,8 +77,8 @@ public final class Verify40 {
         StringBuilder report = new StringBuilder();
         Counters counters = new Counters();
         report.append("BionicShell verify40 battery\n");
-        report.append("version=").append(version(context)).append('\n');
-        report.append("time=").append(timestamp()).append('\n');
+        report.append("version=").append(PtyChecks.version(context)).append('\n');
+        report.append("time=").append(PtyChecks.timestamp()).append('\n');
         AppLog.appendLine(AppLog.SYSTEM, "verify40 battery started");
 
         try {
@@ -117,7 +117,7 @@ public final class Verify40 {
             // T2: list count
             {
                 String out = runCmd(terminal, "bpm list | wc -l");
-                String num = firstInt(out);
+                String num = anchoredCount(out);
                 if (String.valueOf(EXPECTED_PACKAGES).equals(num)) {
                     pass(counters, report, "T2", "list count=31");
                 } else {
@@ -132,7 +132,7 @@ public final class Verify40 {
                 if (out != null && out.contains("/bin/" + a)) {
                     pass(counters, report, "T3-" + a + "-present", a + " in PATH");
                 } else {
-                    fail(counters, report, "T3-" + a + "-present", "not in PATH: " + tailText(out));
+                    fail(counters, report, "T3-" + a + "-present", "not in PATH: " + PtyChecks.tailText(out));
                 }
             }
             step(counters, report, terminal, "T3-hexdump-run",
@@ -161,7 +161,7 @@ public final class Verify40 {
                 if (out != null && out.contains("sync-me")) {
                     pass(counters, report, "T5c-content", "dst content ok");
                 } else {
-                    fail(counters, report, "T5c-content", "unexpected: " + tailText(out));
+                    fail(counters, report, "T5c-content", "unexpected: " + PtyChecks.tailText(out));
                 }
             }
 
@@ -174,7 +174,7 @@ public final class Verify40 {
                 if (out != null && chk != null && chk.contains("TS_OK")) {
                     pass(counters, report, "T6b", "script typescript written");
                 } else {
-                    fail(counters, report, "T6b", "no typescript: " + tailText(out));
+                    fail(counters, report, "T6b", "no typescript: " + PtyChecks.tailText(out));
                 }
             }
 
@@ -210,7 +210,7 @@ public final class Verify40 {
         } else if (out.contains("V40_OK=0")) {
             pass(counters, report, id, desc);
         } else {
-            fail(counters, report, id, desc + ": " + tailText(out));
+            fail(counters, report, id, desc + ": " + PtyChecks.tailText(out));
         }
     }
 
@@ -218,119 +218,38 @@ public final class Verify40 {
             throws InterruptedException {
         String marker = "V40_OK";
         String full = cmd + "; echo " + marker + "=$?";
-        return runPtyCommand(terminal, full, marker, CMD_TIMEOUT_MS);
+        return PtyChecks.runPtyCommand(terminal, full, marker, CMD_TIMEOUT_MS);
     }
 
     // ---------- PTY plumbing (mirrors FullDiagnostic) ----------
 
-    private static String runPtyCommand(TerminalSession terminal, String cmd,
-                                        String marker, long timeoutMs)
-            throws InterruptedException {
-        String before = snapshot(terminal);
-        terminal.write(utf8(cmd + "\n"));
-        long deadline = System.currentTimeMillis() + timeoutMs;
-        while (System.currentTimeMillis() < deadline) {
-            if (!terminal.isRunning()) {
-                return null;
-            }
-            String now = snapshot(terminal);
-            String delta = now.length() >= before.length()
-                    ? now.substring(before.length()) : now;
-            if (marker == null) {
-                if (delta.length() > 0) {
-                    return delta;
-                }
-            } else if (cmd.contains(marker + "=")
-                    ? parseMarkerCode(delta, marker) != null
-                    : delta.contains(marker)) {
-                sleep(200L);
-                String settled = snapshot(terminal);
-                return settled.length() >= before.length()
-                        ? settled.substring(before.length()) : settled;
-            }
-            sleep(120L);
-        }
-        if (!terminal.isRunning()) {
-            return null;
-        }
-        String now = snapshot(terminal);
-        return now.length() >= before.length() ? now.substring(before.length()) : now;
-    }
-
-    private static byte[] utf8(String text) {
-        try {
-            return text.getBytes("UTF-8");
-        } catch (java.io.UnsupportedEncodingException exception) {
-            return text.getBytes();
-        }
-    }
-
-    private static String snapshot(TerminalSession terminal) {
-        synchronized (terminal.getBufferLock()) {
-            return terminal.getBuffer().copyAll();
-        }
-    }
-
-    private static String parseMarkerCode(String out, String marker) {
-        if (out == null || marker == null) {
-            return null;
-        }
-        String prefix = marker + "=";
-        int idx = out.lastIndexOf(prefix);
-        if (idx < 0) {
-            return null;
-        }
-        int start = idx + prefix.length();
-        int end = start;
-        while (end < out.length()) {
-            char c = out.charAt(end);
-            if (c < '0' || c > '9') {
-                break;
-            }
-            end++;
-        }
-        if (end == start) {
-            return null;
-        }
-        return out.substring(start, end);
-    }
-
-    private static String firstInt(String text) {
+    // Anchored count: PTY deltas include the echoed command line
+    // (digits in markers like V40_OK) and prompt redraws, so the
+    // first digit run is unreliable (device T2 read 40, want 31).
+    // Accept only a line that is digits + optional whitespace.
+    private static String anchoredCount(String text) {
         if (text == null) {
             return "?";
         }
-        StringBuilder digits = new StringBuilder();
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c >= '0' && c <= '9') {
-                digits.append(c);
-            } else if (digits.length() > 0) {
-                break;
+        String[] lines = text.split("\n");
+        for (String line : lines) {
+            String s = line.trim();
+            if (s.length() == 0) {
+                continue;
+            }
+            boolean digits = true;
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c < '0' || c > '9') {
+                    digits = false;
+                    break;
+                }
+            }
+            if (digits) {
+                return s;
             }
         }
-        return digits.length() == 0 ? "?" : digits.toString();
-    }
-
-    private static String tailText(String text) {
-        if (text == null) {
-            return "";
-        }
-        String t = text.replace('\n', ' ').replace('\r', ' ').trim();
-        if (t.length() > 240) {
-            t = t.substring(t.length() - 240);
-        }
-        return shorten(t, 240);
-    }
-
-    private static String shorten(String text, int max) {
-        if (text == null) {
-            return "";
-        }
-        String value = text.replace('\n', ' ').trim();
-        if (value.length() <= max) {
-            return value;
-        }
-        return value.substring(0, max) + "...";
+        return "?";
     }
 
     private static void pass(Counters counters, StringBuilder report,
@@ -338,11 +257,11 @@ public final class Verify40 {
         counters.pass++;
         report.append("PASS ").append(name);
         if (detail != null && detail.length() > 0) {
-            report.append(": ").append(shorten(detail, 500));
+            report.append(": ").append(PtyChecks.shorten(detail, 500));
         }
         report.append('\n');
         AppLog.appendLine(AppLog.SYSTEM, "verify40 PASS " + name
-                + (detail == null || detail.length() == 0 ? "" : ": " + shorten(detail, 500)));
+                + (detail == null || detail.length() == 0 ? "" : ": " + PtyChecks.shorten(detail, 500)));
     }
 
     private static void fail(Counters counters, StringBuilder report,
@@ -350,11 +269,11 @@ public final class Verify40 {
         counters.fail++;
         report.append("FAIL ").append(name);
         if (detail != null && detail.length() > 0) {
-            report.append(": ").append(shorten(detail, 500));
+            report.append(": ").append(PtyChecks.shorten(detail, 500));
         }
         report.append('\n');
         AppLog.appendLine(AppLog.SYSTEM, "verify40 FAIL " + name
-                + (detail == null || detail.length() == 0 ? "" : ": " + shorten(detail, 500)));
+                + (detail == null || detail.length() == 0 ? "" : ": " + PtyChecks.shorten(detail, 500)));
     }
 
     private static void finish(StringBuilder report, Counters counters) {
@@ -363,28 +282,5 @@ public final class Verify40 {
         report.append("RESULT=").append(counters.fail == 0 ? "PASS" : "FAIL").append('\n');
         AppLog.appendLine(AppLog.SYSTEM, "verify40 battery finished, pass="
                 + counters.pass + " fail=" + counters.fail);
-    }
-
-    private static String version(Context context) {
-        try {
-            android.content.pm.PackageInfo info = context.getPackageManager()
-                    .getPackageInfo(context.getPackageName(), 0);
-            return info.versionName + " (" + info.versionCode + ")";
-        } catch (Exception exception) {
-            return "unknown";
-        }
-    }
-
-    private static void sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    private static String timestamp() {
-        return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
-                .format(new java.util.Date());
     }
 }

@@ -79,43 +79,56 @@ public final class LogActivity extends Activity {
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT);
-            params.rightMargin = dp(4);
+            params.rightMargin = dp(8);
             tabs.addView(tab, params);
             mTabs[i] = tab;
         }
         tabScroll.addView(tabs);
         root.addView(tabScroll);
 
-        HorizontalScrollView actionScroll = new HorizontalScrollView(this);
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.addView(button("Refresh", new View.OnClickListener() {
+        // Actions row: Refresh/Copy/Clear left (wide spacing);
+        // right side stacks Save Report over Share Report. Both
+        // export the ENTIRE combined report as one file/text, so
+        // a single tap replaces per-channel saves.
+        LinearLayout actionsRow = new LinearLayout(this);
+        actionsRow.setOrientation(LinearLayout.HORIZONTAL);
+        actionsRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout leftActions = new LinearLayout(this);
+        leftActions.setOrientation(LinearLayout.HORIZONTAL);
+        leftActions.addView(button("Refresh", new View.OnClickListener() {
             public void onClick(View view) {
                 refresh();
             }
         }));
-        actions.addView(button("Copy", new View.OnClickListener() {
+        leftActions.addView(button("Copy", new View.OnClickListener() {
             public void onClick(View view) {
                 copyCurrent();
             }
         }));
-        actions.addView(button("Save", new View.OnClickListener() {
-            public void onClick(View view) {
-                saveCurrent();
-            }
-        }));
-        actions.addView(button("Clear", new View.OnClickListener() {
+        leftActions.addView(button("Clear", new View.OnClickListener() {
             public void onClick(View view) {
                 confirmClear();
             }
         }));
-        actions.addView(button("Share report", new View.OnClickListener() {
+        LinearLayout.LayoutParams leftParams = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        actionsRow.addView(leftActions, leftParams);
+        LinearLayout reportActions = new LinearLayout(this);
+        reportActions.setOrientation(LinearLayout.VERTICAL);
+        Button saveReport = button("Save report", new View.OnClickListener() {
+            public void onClick(View view) {
+                saveCombinedReport();
+            }
+        });
+        Button shareReportBtn = button("Share report", new View.OnClickListener() {
             public void onClick(View view) {
                 shareReport();
             }
-        }));
-        actionScroll.addView(actions);
-        root.addView(actionScroll);
+        });
+        reportActions.addView(saveReport);
+        reportActions.addView(shareReportBtn);
+        actionsRow.addView(reportActions);
+        root.addView(actionsRow);
 
         mScroll = new ScrollView(this);
         mText = new TextView(this);
@@ -139,7 +152,7 @@ public final class LogActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.rightMargin = dp(4);
+        params.rightMargin = dp(8);
         button.setLayoutParams(params);
         return button;
     }
@@ -197,46 +210,13 @@ public final class LogActivity extends Activity {
                 .show();
     }
 
-    private void saveCurrent() {
-        String text = AppLog.read(mChannel);
-        if (text.length() == 0) {
-            Toast.makeText(this, "No " + AppLog.name(mChannel) + " log entries to save",
-                    Toast.LENGTH_SHORT).show();
+    private void saveCombinedReport() {
+        java.io.File file = AppLog.saveReport(this);
+        if (file == null) {
+            Toast.makeText(this, "Save failed (no logs directory)", Toast.LENGTH_LONG).show();
             return;
         }
-        java.io.File dir = null;
-        try {
-            if (SharedStorage.isAvailable(this)) {
-                dir = SharedStorage.logs(this);
-            }
-        } catch (Exception ignored) {
-        }
-        if (dir == null) {
-            dir = RuntimePaths.logs(this);
-        }
-        if (dir == null || (!dir.isDirectory() && !dir.mkdirs())) {
-            Toast.makeText(this, "Cannot create logs directory", Toast.LENGTH_LONG).show();
-            return;
-        }
-        String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",
-                java.util.Locale.US).format(new java.util.Date());
-        java.io.File file = new java.io.File(dir,
-                "bionicshell-" + AppLog.name(mChannel).toLowerCase() + "-" + stamp + ".txt");
-        try {
-            java.io.FileOutputStream out = new java.io.FileOutputStream(file);
-            try {
-                out.write(text.getBytes("UTF-8"));
-                out.flush();
-            } finally {
-                out.close();
-            }
-            AppLog.appendLine(AppLog.SYSTEM, "logs: saved " + AppLog.name(mChannel)
-                    + " log to " + file.getAbsolutePath());
-            Toast.makeText(this, "Saved " + file.getName(), Toast.LENGTH_LONG).show();
-        } catch (java.io.IOException exception) {
-            Toast.makeText(this, "Save failed: " + exception.getMessage(),
-                    Toast.LENGTH_LONG).show();
-        }
+        Toast.makeText(this, "Saved " + file.getName(), Toast.LENGTH_LONG).show();
     }
 
     private void shareReport() {

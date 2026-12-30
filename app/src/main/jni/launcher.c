@@ -17,7 +17,7 @@ static int usage(void) {
             "usage: liblauncher.so bionic <path> [args...]\n"
             "       liblauncher.so glibc <path> [args...]\n"
             "       liblauncher.so musl <path> [args...]\n"
-            "       liblauncher.so script <path> [args...]\n"
+            "       liblauncher.so shrun <path> [args...]\n"
             "       liblauncher.so resolve <host> [service]\n"
             "       liblauncher.so shim <capability> [args...]\n");
     return 127;
@@ -293,7 +293,7 @@ int main(int argc, char **argv) {
     if (strcmp(mode, "shim") == 0) {
         return run_shim(argc - 2, argv + 2);
     }
-    if (strcmp(mode, "script") == 0) {
+    if (strcmp(mode, "shrun") == 0) {
         if (argc < 3) {
             return usage();
         }

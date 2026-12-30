@@ -47,12 +47,12 @@ public final class AppSettingsActivity extends Activity {
     private TextView mStatus;
     private TextView mShared;
     private TextView mPackages;
-    private Button mRegressionCheck;
-    private Button mFullDiagnostic;
-    private Button mVerify40;
+    private Button mRegressionCheckUnused;
+    private Button mFullDiagnosticUnused;
+    private Button[] mLevelButtons;
     private boolean mRegressionRunning;
     private boolean mFullRunning;
-    private boolean mVerify40Running;
+    private boolean mDiagnosticRunning;
     private PermissionRow[] mRows = new PermissionRow[0];
 
     protected void onCreate(Bundle state) {
@@ -62,7 +62,7 @@ public final class AppSettingsActivity extends Activity {
         AppLog.appendLine(AppLog.SYSTEM, "settings: opened");
         if (state == null && getIntent() != null
                 && getIntent().getBooleanExtra(EXTRA_RUN_REGRESSION, false)) {
-            runRegressionCheck();
+            runDiagnosticLevel(8);
         }
     }
 
@@ -70,7 +70,7 @@ public final class AppSettingsActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         if (intent != null && intent.getBooleanExtra(EXTRA_RUN_REGRESSION, false)) {
-            runRegressionCheck();
+            runDiagnosticLevel(8);
         }
     }
 
@@ -93,109 +93,52 @@ public final class AppSettingsActivity extends Activity {
         finish();
     }
 
-    private void runFullDiagnostic() {
-        if (mFullRunning) {
+    private void runDiagnosticLevel(final int level) {
+        if (mDiagnosticRunning) {
             return;
         }
-        mFullRunning = true;
-        if (mFullDiagnostic != null) {
-            mFullDiagnostic.setEnabled(false);
-            mFullDiagnostic.setText("Running full diagnostic...");
-        }
-        AppLog.appendLine(AppLog.SYSTEM, "full diagnostic requested");
+        mDiagnosticRunning = true;
+        setLevelButtonsEnabled(false, level);
+        AppLog.appendLine(AppLog.SYSTEM, "diagnostic requested level=" + level
+                + " (" + DiagnosticLevels.LABELS[level] + ")");
         new Thread(new Runnable() {
             public void run() {
-                final String result = FullDiagnostic.run(AppSettingsActivity.this);
-                FullDiagnostic.saveReport(AppSettingsActivity.this, result);
+                final String result = DiagnosticLevels.run(AppSettingsActivity.this, level);
+                DiagnosticLevels.saveLevelReport(AppSettingsActivity.this, level, result);
                 runOnUiThread(new Runnable() {
                     public void run() {
-                        mFullRunning = false;
+                        mDiagnosticRunning = false;
                         if (isFinishing() || isDestroyed()) {
                             return;
                         }
-                        if (mFullDiagnostic != null) {
-                            mFullDiagnostic.setEnabled(true);
-                            mFullDiagnostic.setText("Run full diagnostic");
-                        }
+                        setLevelButtonsEnabled(true, 0);
                         new AlertDialog.Builder(AppSettingsActivity.this)
-                                .setTitle("Full diagnostic")
+                                .setTitle(DiagnosticLevels.LABELS[level])
                                 .setMessage(result)
                                 .setPositiveButton("Close", null)
                                 .show();
                     }
                 });
             }
-        }, "bionicshell-full-diagnostic").start();
+        }, "bionicshell-diagnostic-level-" + level).start();
     }
 
-    private void runVerify40() {
-        if (mVerify40Running) {
+    private void setLevelButtonsEnabled(boolean enabled, int runningLevel) {
+        if (mLevelButtons == null) {
             return;
         }
-        mVerify40Running = true;
-        if (mVerify40 != null) {
-            mVerify40.setEnabled(false);
-            mVerify40.setText("Running verify40 battery...");
-        }
-        AppLog.appendLine(AppLog.SYSTEM, "verify40 battery requested");
-        new Thread(new Runnable() {
-            public void run() {
-                final String result = Verify40.run(AppSettingsActivity.this);
-                Verify40.saveReport(AppSettingsActivity.this, result);
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        mVerify40Running = false;
-                        if (isFinishing() || isDestroyed()) {
-                            return;
-                        }
-                        if (mVerify40 != null) {
-                            mVerify40.setEnabled(true);
-                            mVerify40.setText("Run verify40 battery");
-                        }
-                        new AlertDialog.Builder(AppSettingsActivity.this)
-                                .setTitle("Verify40 battery")
-                                .setMessage(result)
-                                .setPositiveButton("Close", null)
-                                .show();
-                    }
-                });
+        for (int lvl = 1; lvl <= DiagnosticLevels.MAX_LEVEL; lvl++) {
+            Button b = mLevelButtons[lvl];
+            if (b == null) {
+                continue;
             }
-        }, "bionicshell-verify40").start();
-    }
-
-    private void runRegressionCheck() {
-        if (mRegressionRunning) {
-            return;
-        }
-        mRegressionRunning = true;
-        if (mRegressionCheck != null) {
-            mRegressionCheck.setEnabled(false);
-            mRegressionCheck.setText("Running regression check...");
-        }
-        AppLog.appendLine(AppLog.SYSTEM, "regression check requested");
-        new Thread(new Runnable() {
-            public void run() {
-                final String result = RegressionSelfTest.run(AppSettingsActivity.this);
-                RegressionSelfTest.saveReport(AppSettingsActivity.this, result);
-                runOnUiThread(new Runnable() {
-                    public void run() {
-                        mRegressionRunning = false;
-                        if (isFinishing() || isDestroyed()) {
-                            return;
-                        }
-                        if (mRegressionCheck != null) {
-                            mRegressionCheck.setEnabled(true);
-                            mRegressionCheck.setText("Run regression check");
-                        }
-                        new AlertDialog.Builder(AppSettingsActivity.this)
-                                .setTitle("Regression check")
-                                .setMessage(result)
-                                .setPositiveButton("Close", null)
-                                .show();
-                    }
-                });
+            b.setEnabled(enabled);
+            if (!enabled && lvl == runningLevel) {
+                b.setText("Running " + DiagnosticLevels.LABELS[lvl] + "...");
+            } else if (enabled) {
+                b.setText(DiagnosticLevels.LABELS[lvl]);
             }
-        }, "bionicshell-regression-check").start();
+        }
     }
 
     private void buildUi() {
@@ -250,65 +193,26 @@ public final class AppSettingsActivity extends Activity {
         });
         content.addView(packagesLog);
 
-        section(content, "RUNTIME");
-        content.addView(Ui.note(this, "Bionic, glibc, and musl launch through the packaged "
-                + "loaders. The runtime check runs the fixture matrix and DNS/exec shims. "
-                + "The regression check also starts and stops the server, sends one chat, "
-                + "and checks shell cleanup and the four-shell cap. Full diagnostic runs "
-                + "everything plus live version smokes for every bundled package and "
-                + "interactive launch/close of nano, less, and tmux. The verify40 "
-                + "battery runs the 0.12.40 first-launch list (new applets, zip, "
-                + "rsync, script) in order."));
-        mFullDiagnostic = button("Run full diagnostic");
-        mFullDiagnostic.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View view) {
-                runFullDiagnostic();
-            }
-        });
-        content.addView(mFullDiagnostic);
-        mVerify40 = button("Run verify40 battery");
-        mVerify40.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View view) {
-                runVerify40();
-            }
-        });
-        content.addView(mVerify40);
-        final Button runtimeCheck = button("Run runtime check");
-        runtimeCheck.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View view) {
-                runtimeCheck.setEnabled(false);
-                runtimeCheck.setText("Running runtime check...");
-                AppLog.appendLine(AppLog.SYSTEM, "runtime check started");
-                new Thread(new Runnable() {
-                    public void run() {
-                        final String result = RuntimeSelfTest.run(AppSettingsActivity.this);
-                        RuntimeSelfTest.saveReport(AppSettingsActivity.this, result);
-                        AppLog.appendLine(AppLog.SYSTEM, "runtime check finished");
-                        AppLog.appendLine(AppLog.SYSTEM, "runtime check report:\n" + result);
-                        runOnUiThread(new Runnable() {
-                            public void run() {
-                                runtimeCheck.setEnabled(true);
-                                runtimeCheck.setText("Run runtime check");
-                                new AlertDialog.Builder(AppSettingsActivity.this)
-                                        .setTitle("Runtime check")
-                                        .setMessage(result)
-                                        .setPositiveButton("Close", null)
-                                        .show();
-                            }
-                        });
-                    }
-                }, "bionicshell-runtime-check").start();
-            }
-        });
-        content.addView(runtimeCheck);
-
-        mRegressionCheck = button("Run regression check");
-        mRegressionCheck.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View view) {
-                runRegressionCheck();
-            }
-        });
-        content.addView(mRegressionCheck);
+        section(content, "DIAGNOSTICS");
+        content.addView(Ui.note(this, "System diagnostic kit: each level runs every "
+                + "lower level plus its own suite (L10 = full). While any level runs, "
+                + "all level buttons disable; results appear here and in Logs/."));
+        mLevelButtons = new Button[DiagnosticLevels.MAX_LEVEL + 1];
+        for (int lvl = 1; lvl <= DiagnosticLevels.MAX_LEVEL; lvl++) {
+            final int level = lvl;
+            Button levelButton = button(DiagnosticLevels.LABELS[lvl]);
+            levelButton.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View view) {
+                    runDiagnosticLevel(level);
+                }
+            });
+            content.addView(levelButton);
+            mLevelButtons[lvl] = levelButton;
+        }
+        content.addView(Ui.note(this, "L1 runtime fixtures - L2 package manager - "
+                + "L3 tool versions - L4 core workflows - L5 advanced workflows - "
+                + "L6 interactive apps - L7 package lifecycle (mutating) - "
+                + "L8 server & shells - L9 meta & stress - L10 full diagnostic."));
 
         section(content, "SHELLS");
         CheckBox wake = new CheckBox(this);
