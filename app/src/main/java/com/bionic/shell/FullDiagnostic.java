@@ -43,7 +43,16 @@ public final class FullDiagnostic {
     private FullDiagnostic() {
     }
 
+    // Set by DiagnosticLevels L10 so the embedded full run folds
+    // into level-10.txt instead of also writing full-diagnostic.txt.
+    // (L10 is the one level that ALSO keeps its legacy file when run
+    // stand-alone via the old entry point; see DiagnosticLevels.)
+    public static volatile boolean suppressSaveReport;
+
     public static void saveReport(Context context, String result) {
+        if (suppressSaveReport) {
+            return;
+        }
         File directory = RuntimePaths.logs(context);
         if (!directory.isDirectory() && !directory.mkdirs()) {
             return;
@@ -100,7 +109,9 @@ public final class FullDiagnostic {
         try {
             // ---- Layer 1: everything Regression covers (inlined summary) ----
             String runtime1 = RuntimeSelfTest.run(context);
-            RuntimeSelfTest.saveReport(context, runtime1);
+            if (!suppressSaveReport) {
+                RuntimeSelfTest.saveReport(context, runtime1);
+            }
             if (runtimePassed(runtime1)) {
                 pass(report, "runtime", runtimeSummary(runtime1));
             } else {
@@ -112,7 +123,9 @@ public final class FullDiagnostic {
             long vMtime = versionFile.lastModified();
             long lMtime = libcFile.lastModified();
             String runtime2 = RuntimeSelfTest.run(context);
-            RuntimeSelfTest.saveReport(context, runtime2);
+            if (!suppressSaveReport) {
+                RuntimeSelfTest.saveReport(context, runtime2);
+            }
             if (runtimePassed(runtime2)) {
                 pass(report, "runtime-repeat", runtimeSummary(runtime2));
             } else {

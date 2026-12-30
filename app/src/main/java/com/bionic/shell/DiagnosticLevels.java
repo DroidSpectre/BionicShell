@@ -224,7 +224,7 @@ public final class DiagnosticLevels {
     private static void runtimeLayer(Context context, StringBuilder report,
                                      LevelCounters counters) {
         String runtime1 = RuntimeSelfTest.run(context);
-        RuntimeSelfTest.saveReport(context, runtime1);
+        // (embedded: report folded into level report; no legacy file)
         if (runtimePassed(runtime1)) {
             pass(counters, report, "runtime", runtimeSummary(runtime1));
         } else {
@@ -235,7 +235,7 @@ public final class DiagnosticLevels {
         long versionMtime = versionFile.lastModified();
         long libcMtime = libcFile.lastModified();
         String runtime2 = RuntimeSelfTest.run(context);
-        RuntimeSelfTest.saveReport(context, runtime2);
+        // (embedded: report folded into level report; no legacy file)
         if (runtimePassed(runtime2)) {
             pass(counters, report, "runtime-repeat", runtimeSummary(runtime2));
         } else {
@@ -629,7 +629,7 @@ public final class DiagnosticLevels {
     private static void lifecycleLayer(Context context, StringBuilder report,
                                        LevelCounters counters) {
         String verify = Verify40.run(context);
-        Verify40.saveReport(context, verify);
+        // (embedded: report folded into level report; no legacy file)
         // Fold battery lines into this report (suffix-prefixed).
         String[] lines = verify.split("\n");
         boolean anyFail = false;
@@ -669,7 +669,7 @@ public final class DiagnosticLevels {
     private static void serverShellLayer(Context context, StringBuilder report,
                                          LevelCounters counters) {
         String regression = RegressionSelfTest.run(context);
-        RegressionSelfTest.saveReport(context, regression);
+        // (embedded: report folded into level report; no legacy file)
         String[] lines = regression.split("\n");
         boolean anyFail = false;
         for (String line : lines) {
@@ -727,7 +727,7 @@ public final class DiagnosticLevels {
         }
         // Meta 4: stress - runtime again under repeat.
         String runtime3 = RuntimeSelfTest.run(context);
-        RuntimeSelfTest.saveReport(context, runtime3);
+        // (embedded: report folded into level report; no legacy file)
         if (runtimePassed(runtime3)) {
             pass(counters, report, "meta-stress-runtime", runtimeSummary(runtime3));
         } else {
@@ -770,7 +770,16 @@ public final class DiagnosticLevels {
 
     private static void fullLayer(Context context, StringBuilder report,
                                   LevelCounters counters) {
-        String full = FullDiagnostic.run(context);
+        // L10 exception: the full-diagnostic.txt legacy file IS
+        // kept (it is the canonical full report); embedded runtime
+        // saves inside it are suppressed to avoid duplicates.
+        FullDiagnostic.suppressSaveReport = true;
+        String full;
+        try {
+            full = FullDiagnostic.run(context);
+        } finally {
+            FullDiagnostic.suppressSaveReport = false;
+        }
         FullDiagnostic.saveReport(context, full);
         boolean anyFail = full.contains("\nFAIL ") || full.startsWith("FAIL ");
         if (anyFail) {
