@@ -49,8 +49,10 @@ public final class AppSettingsActivity extends Activity {
     private TextView mPackages;
     private Button mRegressionCheck;
     private Button mFullDiagnostic;
+    private Button mVerify40;
     private boolean mRegressionRunning;
     private boolean mFullRunning;
+    private boolean mVerify40Running;
     private PermissionRow[] mRows = new PermissionRow[0];
 
     protected void onCreate(Bundle state) {
@@ -124,6 +126,41 @@ public final class AppSettingsActivity extends Activity {
                 });
             }
         }, "bionicshell-full-diagnostic").start();
+    }
+
+    private void runVerify40() {
+        if (mVerify40Running) {
+            return;
+        }
+        mVerify40Running = true;
+        if (mVerify40 != null) {
+            mVerify40.setEnabled(false);
+            mVerify40.setText("Running verify40 battery...");
+        }
+        AppLog.appendLine(AppLog.SYSTEM, "verify40 battery requested");
+        new Thread(new Runnable() {
+            public void run() {
+                final String result = Verify40.run(AppSettingsActivity.this);
+                Verify40.saveReport(AppSettingsActivity.this, result);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        mVerify40Running = false;
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
+                        if (mVerify40 != null) {
+                            mVerify40.setEnabled(true);
+                            mVerify40.setText("Run verify40 battery");
+                        }
+                        new AlertDialog.Builder(AppSettingsActivity.this)
+                                .setTitle("Verify40 battery")
+                                .setMessage(result)
+                                .setPositiveButton("Close", null)
+                                .show();
+                    }
+                });
+            }
+        }, "bionicshell-verify40").start();
     }
 
     private void runRegressionCheck() {
@@ -219,7 +256,9 @@ public final class AppSettingsActivity extends Activity {
                 + "The regression check also starts and stops the server, sends one chat, "
                 + "and checks shell cleanup and the four-shell cap. Full diagnostic runs "
                 + "everything plus live version smokes for every bundled package and "
-                + "interactive launch/close of nano, less, and tmux."));
+                + "interactive launch/close of nano, less, and tmux. The verify40 "
+                + "battery runs the 0.12.40 first-launch list (new applets, zip, "
+                + "rsync, script) in order."));
         mFullDiagnostic = button("Run full diagnostic");
         mFullDiagnostic.setOnClickListener(new View.OnClickListener() {
             public void onClick(View view) {
@@ -227,6 +266,13 @@ public final class AppSettingsActivity extends Activity {
             }
         });
         content.addView(mFullDiagnostic);
+        mVerify40 = button("Run verify40 battery");
+        mVerify40.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View view) {
+                runVerify40();
+            }
+        });
+        content.addView(mVerify40);
         final Button runtimeCheck = button("Run runtime check");
         runtimeCheck.setOnClickListener(new View.OnClickListener() {
             public void onClick(View view) {
