@@ -495,7 +495,11 @@ bip_install_one() {
   local manifest_provides manifest_conflicts
   manifest_provides=$(jq -c '.provides // []' "$stage/manifest.json")
   manifest_conflicts=$(jq -c '.conflicts // []' "$stage/manifest.json")
-  jq --arg n "$name" \
+  # files list via stdin file, NOT --argjson argv: cmake-class
+  # packages have >128KB of file paths, exceeding the kernel
+  # single-argument limit (MAX_ARG_STRLEN) -> "Argument list too
+  # long" on device (12.38 cmake reinstall failure).
+  jq -s --arg n "$name" \
      --arg v "$version" \
      --arg a "$m_abi" \
      --arg r "$m_arch" \
@@ -503,12 +507,12 @@ bip_install_one() {
      --arg ps "$payload_sha" \
      --arg l "$m_license" \
      --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-     --argjson files "$manifest_files" \
      --argjson depends "$depends" \
      --argjson provides "$manifest_provides" \
      --argjson conflicts "$manifest_conflicts" \
-     '.packages[$n] = {version:$v, abi:$a, arch:$r, sha256:$s, payload_sha256:$ps, license:$l, installed_at:$at, files:$files, depends:$depends, provides:$provides, conflicts:$conflicts}' \
-     "$DB" > "$DB.tmp"
+     '.[0] as $db | .[1] as $mf
+      | $db | .packages[$n] = {version:$v, abi:$a, arch:$r, sha256:$s, payload_sha256:$ps, license:$l, installed_at:$at, files:($mf.files // []), depends:$depends, provides:$provides, conflicts:$conflicts}' \
+     "$DB" "$stage/manifest.json" > "$DB.tmp"
   mv "$DB.tmp" "$DB"
   unset 'BIP_VISITING[$name]'
   echo "installed $name $version"

@@ -64,7 +64,27 @@ def build_fixture_repo(base):
                   depends=("openssl", "zlib", "ca-certificates"))
     _stage_script(stage_root, "bash", "5.3-r1", "bash", depends=())
     _stage_script(stage_root, "glibc-fixture", "1.0-r1", "glibc-fixture", abi="glibc")
-    for name in ("ca-certificates", "zlib", "openssl", "curl", "bash", "glibc-fixture"):
+    # many-files fixture: >128KB of paths (device cmake repro).
+    # manyfiles: stage extra payload files BEFORE the bpkg build
+    # so the manifest lists them (ordering matters).
+    mf_stage = stage_root / "manyfiles"
+    (mf_stage / "bin").mkdir(parents=True, exist_ok=True)
+    (mf_stage / "share" / "licenses" / "manyfiles").mkdir(parents=True, exist_ok=True)
+    mf_tool = mf_stage / "bin" / "manyfiles"
+    mf_tool.write_text("#!/system/bin/sh\necho fixture-manyfiles\n")
+    mf_tool.chmod(0o755)
+    (mf_stage / "share" / "licenses" / "manyfiles" / "LICENSE").write_text("MIT License\n")
+    for i in range(3300):
+        d = mf_stage / "share" / "manyfiles"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / ("file-%04d-with-a-fairly-long-name.rst" % i)).write_text("x")
+    _run([sys.executable, str(BPKG), "build", "--root", str(mf_stage),
+          "--out", str(stage_root / "pool-out" / "manyfiles" / "manyfiles-1.0-r1-arm64-v8a-bionic.bpkg"),
+          "--name", "manyfiles", "--version", "1.0-r1", "--abi", "bionic",
+          "--license", "MIT", "--license-file",
+          "share/licenses/manyfiles/LICENSE", "--no-check-elf",
+          "--provides", "manyfiles"])
+    for name in ("ca-certificates", "zlib", "openssl", "curl", "bash", "glibc-fixture", "manyfiles"):
         src = base / "stage" / "pool-out" / name
         # _stage_script wrote under stage_root/pool-out; move into repo pool layout
         built = list((stage_root / "pool-out" / name).glob("*.bpkg"))
@@ -465,6 +485,29 @@ class BpmTest(unittest.TestCase):
         self.assertFalse(spaced.exists())
         self.assertFalse(plain.exists())
         self.assertNotIn("spaced", self.run_bpm("list").stdout.split())
+
+    def test_install_many_files_package(self):
+        # Regression (device 0.12.38, cmake reinstall):
+        # --argjson files argv exceeded the 128KB single-arg kernel
+        # limit (MAX_ARG_STRLEN) -> "Argument list too long",
+        # journal rollback left the package uninstalled.
+        self.configure("file://" + str(self.source_repo))
+        self.env["BPM_PUBKEY"] = str(self.pubkey)
+        self.run_bpm("update")
+        result = self.run_bpm("install", "manyfiles")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("installed manyfiles", result.stdout)
+        db_path = self.prefix / "var" / "lib" / "bpm" / "db.json"
+        db = json.loads(db_path.read_text())
+        files = db["packages"]["manyfiles"]["files"]
+        self.assertGreater(len(files), 3000)
+        big = self.prefix / "share" / "manyfiles" / "file-3299-with-a-fairly-long-name.rst"
+        self.assertTrue(big.is_file())
+        ver = self.run_bpm("verify")
+        self.assertEqual(0, ver.returncode, ver.stdout + ver.stderr)
+        rem = self.run_bpm("remove", "manyfiles")
+        self.assertEqual(0, rem.returncode, rem.stdout + rem.stderr)
+        self.assertFalse(big.exists())
 
     def test_clean_removes_cache(self):
         self.run_bpm("version")
