@@ -1,6 +1,6 @@
 PKG_NAME=libarchive
 PKG_VERSION=3.8.11
-PKG_REVISION=1
+PKG_REVISION=2
 PKG_ABI=bionic
 PKG_LICENSE=BSD-2-Clause
 PKG_LICENSE_FILE=share/licenses/libarchive/COPYING
@@ -37,6 +37,24 @@ stage() {
     rm -f "$STAGE"/lib/*.la
     ln -s bsdtar "$STAGE/bin/tar"
     ln -s bsdunzip "$STAGE/bin/unzip"
+    # bin/zip: Info-ZIP-compatible subset over bsdtar -a (create zip
+    # archives). Usage: zip OUT.zip FILES... [-r] ; bare symlink to
+    # bsdtar would misparse Info-ZIP argv, hence the translation.
+    cat > "$STAGE/bin/zip" <<'ZIPWRAP'
+#!/system/bin/sh
+# Minimal zip(1) subset: create/update zip archives via bsdtar.
+out=""
+files=""
+for a in "$@"; do
+  case "$a" in
+    -*) ;; # flags ignored (creation is recursive by -a -cf semantics)
+    *) if [ -z "$out" ]; then out="$a"; else files="$files $a"; fi ;;
+  esac
+done
+[ -n "$out" ] || { echo "usage: zip archive.zip files..." >&2; exit 2; }
+exec bsdtar -a -cf "$out" $files
+ZIPWRAP
+    chmod 755 "$STAGE/bin/zip"
     "$STRIP" "$STAGE/bin/bsdtar"
     find "$STAGE/lib" -type f -name '*.so*' -exec "$STRIP" {} +
     mkdir -p "$STAGE/share/licenses/$PKG_NAME"

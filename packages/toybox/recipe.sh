@@ -1,6 +1,6 @@
 PKG_NAME=toybox
 PKG_VERSION=0.8.15
-PKG_REVISION=1
+PKG_REVISION=2
 PKG_ABI=bionic
 PKG_LICENSE=0BSD
 PKG_LICENSE_FILE=share/licenses/toybox/LICENSE
@@ -42,6 +42,12 @@ stage() {
     sed -i 's/^CONFIG_RUNCON=y/# CONFIG_RUNCON is not set/' .config
     sed -i 's/^CONFIG_ICONV=y/# CONFIG_ICONV is not set/' .config
     sed -i 's/^CONFIG_CHCON=y/# CONFIG_CHCON is not set/' .config
+    # First-launch parity enables (pending applets, defaults off in
+    # android_defconfig): hexdump/hd, wget, who, ftpget, host.
+    # Each is a self-contained applet; verified by smoke tests.
+    for cfg in HEXDUMP HD WGET WHO FTPGET HOST; do
+      sed -i "s/^# CONFIG_${cfg} is not set/CONFIG_${cfg}=y/" .config
+    done
     make -j"${JOBS:-2}"
     HOSTCC=cc make install PREFIX="$STAGE"
     # Flatten long-path layout: our PATH exposes only $PREFIX/bin.

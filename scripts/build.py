@@ -48,7 +48,7 @@ PREFIX_ROOTS = (
     "curl", "jq", "libarchive", "toybox", "zstd",
     "git", "openssh", "ncurses", "libevent", "tmux", "less", "nano",
     "gzip", "xz", "bzip2", "diffutils", "patch", "ed", "dash", "gawk",
-    "findutils", "make", "cmake",
+    "findutils", "make", "cmake", "rsync", "script",
 )
 # findutils bundled since v0.12.27 (gnulib time_rz cast-patch; API-35
 # timezone symbols supplied by patched time_rz.c at API 26).
