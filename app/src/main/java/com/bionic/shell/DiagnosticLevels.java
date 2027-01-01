@@ -58,7 +58,16 @@ public final class DiagnosticLevels {
         }
     }
 
+    /**
+     * Single-report rule: a level run writes exactly ONE report file.
+     * L1-L9 -> level-N.txt. L10 -> full-diagnostic.txt (written by
+     * fullLayer via FullDiagnostic.saveReport); this method is a
+     * no-op for L10 so no second level-10.txt appears.
+     */
     public static void saveLevelReport(Context context, int level, String result) {
+        if (level >= MAX_LEVEL) {
+            return; // full-diagnostic.txt already written by fullLayer
+        }
         File directory = RuntimePaths.logs(context);
         if (!directory.isDirectory() && !directory.mkdirs()) {
             return;
@@ -770,9 +779,9 @@ public final class DiagnosticLevels {
 
     private static void fullLayer(Context context, StringBuilder report,
                                   LevelCounters counters) {
-        // L10 exception: the full-diagnostic.txt legacy file IS
-        // kept (it is the canonical full report); embedded runtime
-        // saves inside it are suppressed to avoid duplicates.
+        // L10 single-report rule: full-diagnostic.txt IS the level
+        // report. Embedded runtime saves suppressed (no runtime-test
+        // duplicates); saveLevelReport no-ops for L10.
         FullDiagnostic.suppressSaveReport = true;
         String full;
         try {
