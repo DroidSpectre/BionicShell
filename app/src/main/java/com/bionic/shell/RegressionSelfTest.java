@@ -583,6 +583,7 @@ public final class RegressionSelfTest {
         report.append("OK ").append(name);
         appendDetail(report, detail);
         report.append('\n');
+        DiagnosticLevels.emitLive("L8 " + report.substring(report.lastIndexOf("\nOK ") + 1));
         AppLog.appendLine(AppLog.SYSTEM, "regression OK " + name + detailSuffix(detail));
     }
 
@@ -591,6 +592,7 @@ public final class RegressionSelfTest {
         report.append("FAIL ").append(name);
         appendDetail(report, detail);
         report.append('\n');
+        DiagnosticLevels.emitLive("L8 " + report.substring(report.lastIndexOf("\nFAIL ") + 1));
         AppLog.appendLine(AppLog.SYSTEM, "regression FAIL " + name + detailSuffix(detail));
     }
 
@@ -599,6 +601,7 @@ public final class RegressionSelfTest {
         report.append("SKIP ").append(name);
         appendDetail(report, detail);
         report.append('\n');
+        DiagnosticLevels.emitLive("L8 " + report.substring(report.lastIndexOf("\nSKIP ") + 1));
         AppLog.appendLine(AppLog.SYSTEM, "regression SKIP " + name + detailSuffix(detail));
     }
 

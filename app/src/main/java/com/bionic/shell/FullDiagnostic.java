@@ -476,6 +476,7 @@ public final class FullDiagnostic {
             report.append(": ").append(PtyChecks.shorten(detail, 500));
         }
         report.append('\n');
+        DiagnosticLevels.emitLive("[embedded] " + report.substring(report.lastIndexOf("\nOK ") + 1));
         AppLog.appendLine(AppLog.SYSTEM, "full-diag OK " + name
                 + (detail == null || detail.length() == 0 ? "" : ": " + PtyChecks.shorten(detail, 500)));
     }
@@ -487,6 +488,7 @@ public final class FullDiagnostic {
             report.append(": ").append(PtyChecks.shorten(detail, 500));
         }
         report.append('\n');
+        DiagnosticLevels.emitLive("[embedded] " + report.substring(report.lastIndexOf("\nFAIL ") + 1));
         AppLog.appendLine(AppLog.SYSTEM, "full-diag FAIL " + name
                 + (detail == null || detail.length() == 0 ? "" : ": " + PtyChecks.shorten(detail, 500)));
     }

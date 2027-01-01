@@ -117,6 +117,17 @@ final class Ui {
         return button;
     }
 
+    /**
+     * Explicit enabled/disabled styling. Custom backgrounds ignore
+     * the framework's default disabled dimming, so disabled buttons
+     * looked identical to enabled ones (device report 0.13.0).
+     */
+    static void styleEnabled(Button button, boolean enabled) {
+        button.setEnabled(enabled);
+        button.setAlpha(enabled ? 1.0f : 0.38f);
+        button.setTextColor(enabled ? TEXT : MUTED);
+    }
+
     static void styleButton(Context context, Button button, boolean accent) {
         button.setAllCaps(false);
         button.setTextSize(14.0f);

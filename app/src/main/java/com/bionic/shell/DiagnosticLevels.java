@@ -29,6 +29,14 @@ import java.io.Writer;
  * Reports keep legacy file names per layer (runtime-test.txt etc.)
  * plus level-N.txt for the invoked level. Diagnostic bundle export
  * (single combined file) lives in AppLog.report()/saveReport.
+ *
+ * Single-report rule (0.13.1): each level run writes exactly ONE
+ * file -- L1-L9 level-N.txt, L10 full-diagnostic.txt containing the
+ * full cumulative L1-L9 report plus the embedded FullDiagnostic
+ * folded in verbatim (written once, after finish()).
+ *
+ * Live progress: DiagnosticListener receives every check line as it
+ * completes; the UI popup renders them scrolling with a total bar.
  */
 public final class DiagnosticLevels {
     public static final int MAX_LEVEL = 10;
@@ -47,9 +55,61 @@ public final class DiagnosticLevels {
             "L10 Full Diagnostic",
     };
 
+    /** Live check callback (background thread; UI must post). */
+    public interface Listener {
+        void onCheck(String line);
+        void onFinished(int passes, int failures, int skips);
+    }
+
+    private static volatile Listener sListener;
     private static boolean sRunning;
 
+    public static void setListener(Listener listener) {
+        sListener = listener;
+    }
+
+    public static void clearListener(Listener listener) {
+        if (sListener == listener) {
+            sListener = null;
+        }
+    }
+
+    /** Live-line entry for embedded suites (Verify40/Full/Regression). */
+    public static void emitLive(String line) {
+        emit(line);
+    }
+
+    private static void emit(String line) {
+        Listener listener = sListener;
+        if (listener != null) {
+            try {
+                listener.onCheck(line);
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
     private DiagnosticLevels() {
+    }
+
+    /**
+     * Approximate total check count per level (cumulative) for the
+     * live progress bar. Embedded suites stream lines beyond this;
+     * the UI clamps at the max. Keep roughly in sync with suites.
+     */
+    public static int estimatedChecks(int level) {
+        switch (Math.max(1, Math.min(MAX_LEVEL, level))) {
+            case 1: return 3;
+            case 2: return 3 + 6;
+            case 3: return 9 + 25;
+            case 4: return 34 + 5;
+            case 5: return 39 + 13;
+            case 6: return 52 + 5;
+            case 7: return 57 + 23;
+            case 8: return 80 + 14;
+            case 9: return 94 + 6;
+            default: return 100 + 60;
+        }
     }
 
     public static boolean isRunning() {
@@ -60,9 +120,10 @@ public final class DiagnosticLevels {
 
     /**
      * Single-report rule: a level run writes exactly ONE report file.
-     * L1-L9 -> level-N.txt. L10 -> full-diagnostic.txt (written by
-     * fullLayer via FullDiagnostic.saveReport); this method is a
-     * no-op for L10 so no second level-10.txt appears.
+     * L1-L9 -> level-N.txt. L10 -> full-diagnostic.txt written by
+     * AppSettingsActivity from the cumulative result (this method
+     * no-ops for L10 so no second level-10.txt appears, and
+     * fullLayer must NOT save early or the L1-L9 body is lost).
      */
     public static void saveLevelReport(Context context, int level, String result) {
         if (level >= MAX_LEVEL) {
@@ -191,6 +252,7 @@ public final class DiagnosticLevels {
             report.append(": ").append(PtyChecks.shorten(detail, 500));
         }
         report.append('\n');
+        emit(report.substring(report.lastIndexOf("\nOK ") + 1));
         AppLog.appendLine(AppLog.SYSTEM, "diag OK " + name
                 + (detail == null || detail.length() == 0 ? "" : ": " + PtyChecks.shorten(detail, 500)));
     }
@@ -203,6 +265,7 @@ public final class DiagnosticLevels {
             report.append(": ").append(PtyChecks.shorten(detail, 500));
         }
         report.append('\n');
+        emit(report.substring(report.lastIndexOf("\nFAIL ") + 1));
         AppLog.appendLine(AppLog.SYSTEM, "diag FAIL " + name
                 + (detail == null || detail.length() == 0 ? "" : ": " + PtyChecks.shorten(detail, 500)));
     }
@@ -215,11 +278,19 @@ public final class DiagnosticLevels {
             report.append(": ").append(PtyChecks.shorten(detail, 500));
         }
         report.append('\n');
+        emit(report.substring(report.lastIndexOf("\nSKIP ") + 1));
         AppLog.appendLine(AppLog.SYSTEM, "diag SKIP " + name
                 + (detail == null || detail.length() == 0 ? "" : ": " + PtyChecks.shorten(detail, 500)));
     }
 
     private static void finish(StringBuilder report, LevelCounters counters) {
+        Listener listener = sListener;
+        if (listener != null) {
+            try {
+                listener.onFinished(counters.passes, counters.failures, counters.skips);
+            } catch (RuntimeException ignored) {
+            }
+        }
         report.append("SKIP count=").append(counters.skips).append('\n');
         report.append("PASS count=").append(counters.passes).append('\n');
         report.append("RESULT=").append(counters.failures == 0 ? 0 : 1).append('\n');
@@ -790,14 +861,15 @@ public final class DiagnosticLevels {
             FullDiagnostic.suppressSaveReport = false;
         }
         // Fold the embedded full report verbatim into the cumulative
-        // L10 report so the one report file tells the whole story,
-        // then write it as full-diagnostic.txt (single-report rule).
+        // L10 report. Do NOT save here: the caller saves the final
+        // cumulative string (with finish() trailer) once, so
+        // full-diagnostic.txt contains L1-L9 + embedded + RESULT.
         report.append("--- embedded FullDiagnostic ---\n");
         report.append(full);
         if (!full.endsWith("\n")) {
             report.append("\n");
         }
-        FullDiagnostic.saveReport(context, report.toString());
+        emit("L10 embedded FullDiagnostic folded (" + PtyChecks.firstLine(full) + ")");
         boolean anyFail = full.contains("\nFAIL ") || full.startsWith("FAIL ");
         if (anyFail) {
             counters.failures++;

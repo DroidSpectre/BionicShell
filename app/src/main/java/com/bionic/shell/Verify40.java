@@ -260,6 +260,7 @@ public final class Verify40 {
             report.append(": ").append(PtyChecks.shorten(detail, 500));
         }
         report.append('\n');
+        DiagnosticLevels.emitLive("L7 " + report.substring(report.lastIndexOf("\nPASS ") + 1));
         AppLog.appendLine(AppLog.SYSTEM, "verify40 PASS " + name
                 + (detail == null || detail.length() == 0 ? "" : ": " + PtyChecks.shorten(detail, 500)));
     }
@@ -272,6 +273,7 @@ public final class Verify40 {
             report.append(": ").append(PtyChecks.shorten(detail, 500));
         }
         report.append('\n');
+        DiagnosticLevels.emitLive("L7 " + report.substring(report.lastIndexOf("\nFAIL ") + 1));
         AppLog.appendLine(AppLog.SYSTEM, "verify40 FAIL " + name
                 + (detail == null || detail.length() == 0 ? "" : ": " + PtyChecks.shorten(detail, 500)));
     }

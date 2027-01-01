@@ -20,6 +20,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -101,24 +102,95 @@ public final class AppSettingsActivity extends Activity {
         setLevelButtonsEnabled(false, level);
         AppLog.appendLine(AppLog.SYSTEM, "diagnostic requested level=" + level
                 + " (" + DiagnosticLevels.LABELS[level] + ")");
-        new Thread(new Runnable() {
-            public void run() {
-                final String result = DiagnosticLevels.run(AppSettingsActivity.this, level);
-                DiagnosticLevels.saveLevelReport(AppSettingsActivity.this, level, result);
+
+        // Live popup: scrolling check lines + determinate total bar.
+        // Expected totals grow cumulatively per level (embedded
+        // suites only stream lines; the bar clamps at max).
+        final LinearLayout popupBody = new LinearLayout(this);
+        popupBody.setOrientation(LinearLayout.VERTICAL);
+        final int pad = dp(16);
+        popupBody.setPadding(pad, pad, pad, pad);
+        final TextView liveText = new TextView(this);
+        liveText.setTypeface(Typeface.MONOSPACE);
+        liveText.setTextSize(11.0f);
+        liveText.setTextColor(Ui.TEXT);
+        liveText.setText("Starting " + DiagnosticLevels.LABELS[level] + "...\n");
+        final ScrollView liveScroll = new ScrollView(this);
+        liveScroll.addView(liveText);
+        final ProgressBar liveBar = new ProgressBar(
+                this, null, android.R.attr.progressBarStyleHorizontal);
+        liveBar.setMax(DiagnosticLevels.estimatedChecks(level));
+        liveBar.setProgress(0);
+        liveBar.setPadding(0, dp(8), 0, 0);
+        popupBody.addView(liveScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f));
+        popupBody.addView(liveBar);
+        final AlertDialog liveDialog = new AlertDialog.Builder(this)
+                .setTitle(DiagnosticLevels.LABELS[level])
+                .setView(popupBody)
+                .setCancelable(false)
+                .show();
+        final int[] seen = new int[] {0};
+        final DiagnosticLevels.Listener listener = new DiagnosticLevels.Listener() {
+            public void onCheck(final String line) {
                 runOnUiThread(new Runnable() {
                     public void run() {
-                        mDiagnosticRunning = false;
                         if (isFinishing() || isDestroyed()) {
                             return;
                         }
-                        setLevelButtonsEnabled(true, 0);
-                        new AlertDialog.Builder(AppSettingsActivity.this)
-                                .setTitle(DiagnosticLevels.LABELS[level])
-                                .setMessage(result)
-                                .setPositiveButton("Close", null)
-                                .show();
+                        liveText.append(line + "\n");
+                        seen[0]++;
+                        liveBar.setProgress(Math.min(seen[0], liveBar.getMax()));
+                        liveScroll.post(new Runnable() {
+                            public void run() {
+                                liveScroll.fullScroll(View.FOCUS_DOWN);
+                            }
+                        });
                     }
                 });
+            }
+
+            public void onFinished(int passes, int failures, int skips) {
+            }
+        };
+        DiagnosticLevels.setListener(listener);
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    final String result = DiagnosticLevels.run(
+                            AppSettingsActivity.this, level);
+                    // Single-report rule: saveLevelReport no-ops for
+                    // L10 except here we must persist the CUMULATIVE
+                    // string: L1-L9 -> level-N.txt; L10 ->
+                    // full-diagnostic.txt (via FullDiagnostic.saveReport).
+                    if (level >= DiagnosticLevels.MAX_LEVEL) {
+                        FullDiagnostic.suppressSaveReport = false;
+                        FullDiagnostic.saveReport(AppSettingsActivity.this, result);
+                    } else {
+                        DiagnosticLevels.saveLevelReport(
+                                AppSettingsActivity.this, level, result);
+                    }
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            DiagnosticLevels.clearListener(listener);
+                            mDiagnosticRunning = false;
+                            if (liveDialog.isShowing()) {
+                                liveDialog.dismiss();
+                            }
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            setLevelButtonsEnabled(true, 0);
+                            new AlertDialog.Builder(AppSettingsActivity.this)
+                                    .setTitle(DiagnosticLevels.LABELS[level])
+                                    .setMessage(result)
+                                    .setPositiveButton("Close", null)
+                                    .show();
+                        }
+                    });
+                } finally {
+                    DiagnosticLevels.clearListener(listener);
+                }
             }
         }, "bionicshell-diagnostic-level-" + level).start();
     }
@@ -132,7 +204,7 @@ public final class AppSettingsActivity extends Activity {
             if (b == null) {
                 continue;
             }
-            b.setEnabled(enabled);
+            Ui.styleEnabled(b, enabled);
             if (!enabled && lvl == runningLevel) {
                 b.setText("Running " + DiagnosticLevels.LABELS[lvl] + "...");
             } else if (enabled) {
