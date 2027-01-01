@@ -171,7 +171,7 @@ public final class RuntimePaths {
                 + "glibc() { bsrun glibc \"$@\"; }\n"
                 + "musl() { bsrun musl \"$@\"; }\n"
                 + "shim() { bsrun shim \"$@\"; }\n"
-                + "script() { bsrun script \"$@\"; }\n"
+                + "shrun() { bsrun shrun \"$@\"; }\n"
                 + "hello-bionic() { bsrun hello-bionic \"$@\"; }\n"
                 + "hello-glibc() { bsrun hello-glibc \"$@\"; }\n"
                 + "hello-musl() { bsrun hello-musl \"$@\"; }\n"

@@ -789,14 +789,22 @@ public final class DiagnosticLevels {
         } finally {
             FullDiagnostic.suppressSaveReport = false;
         }
-        FullDiagnostic.saveReport(context, full);
+        // Fold the embedded full report verbatim into the cumulative
+        // L10 report so the one report file tells the whole story,
+        // then write it as full-diagnostic.txt (single-report rule).
+        report.append("--- embedded FullDiagnostic ---\n");
+        report.append(full);
+        if (!full.endsWith("\n")) {
+            report.append("\n");
+        }
+        FullDiagnostic.saveReport(context, report.toString());
         boolean anyFail = full.contains("\nFAIL ") || full.startsWith("FAIL ");
         if (anyFail) {
             counters.failures++;
-            report.append("FAIL full-diagnostic: see full-diagnostic.txt\n");
+            report.append("FAIL full-diagnostic: embedded failures above\n");
         } else {
             counters.passes++;
-            report.append("OK full-diagnostic: superset pass (see full-diagnostic.txt)\n");
+            report.append("OK full-diagnostic: embedded superset pass\n");
         }
         AppLog.appendLine(AppLog.SYSTEM, "diag L10 full-diagnostic "
                 + (anyFail ? "FAIL" : "OK"));
